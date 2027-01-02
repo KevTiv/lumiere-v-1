@@ -1,7 +1,13 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
+import { CreditCard, FileText, Receipt, Truck } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessStep,
+} from "@lumiere/ui/components/process-tree"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { accountPaymentHref, invoiceRecordPageHref, saleOrderRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { salesPermissionError } from "../lib/assistant-permissions"
@@ -126,12 +132,62 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
   return (
     <section aria-label="Sales workflow" aria-busy={busy} className="space-y-2 border-t pt-3 text-sm">
       {progress && !uncertain && <>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          <a className="underline" href={saleOrderRecordPageHref(progress.orderId)}>Order #{String(progress.orderId)}</a>
-          {progress.pickingIds.map(id => <a key={String(id)} className="underline" href={stockTransferRecordPageHref(id)}>Delivery #{String(id)}</a>)}
-          {progress.invoiceIds.map(id => <a key={String(id)} className="underline" href={invoiceRecordPageHref(id)}>Invoice #{String(id)}</a>)}
-          {progress.paymentIds.map(id => <a key={String(id)} className="underline" href={accountPaymentHref(id)}>Payment #{String(id)}</a>)}
-        </div>
+        <ProcessCard>
+          <div className="px-(--panel-padding) py-2.5">
+            <ProcessBranch
+              title={`Order #${String(progress.orderId)}`}
+              summary={
+                stage === "settled"
+                  ? "Reconciled · Invoice balance 0"
+                  : stage === "approval"
+                    ? `Waiting for ${progress.paymentId ? "payment" : "Sales"} approval`
+                    : `${1 + (progress.pickingIds.length ? 1 : 0) + (progress.invoiceIds.length ? 1 : 0) + (progress.paymentIds.length ? 1 : 0)} of 4 stages linked`
+              }
+            >
+              <ProcessStep
+                icon={<FileText />}
+                iconTone="category-1"
+                title={`Order #${String(progress.orderId)}`}
+                href={saleOrderRecordPageHref(progress.orderId)}
+                status="done"
+                statusLabel="Linked"
+              />
+              {progress.pickingIds.map((id) => (
+                <ProcessStep
+                  key={`delivery-${String(id)}`}
+                  icon={<Truck />}
+                  iconTone="category-4"
+                  title={`Delivery #${String(id)}`}
+                  href={stockTransferRecordPageHref(id)}
+                  status={stage === "deliver" ? "attention" : "done"}
+                  statusLabel={stage === "deliver" ? "Open" : "Linked"}
+                />
+              ))}
+              {progress.invoiceIds.map((id) => (
+                <ProcessStep
+                  key={`invoice-${String(id)}`}
+                  icon={<Receipt />}
+                  iconTone="category-5"
+                  title={`Invoice #${String(id)}`}
+                  href={invoiceRecordPageHref(id)}
+                  status={stage === "postInvoice" ? "attention" : "done"}
+                  statusLabel={stage === "postInvoice" ? "Draft" : "Linked"}
+                />
+              ))}
+              {progress.paymentIds.map((id) => (
+                <ProcessStep
+                  key={`payment-${String(id)}`}
+                  icon={<CreditCard />}
+                  iconTone="success"
+                  title={`Payment #${String(id)}`}
+                  href={accountPaymentHref(id)}
+                  status={stage === "settled" ? "done" : "attention"}
+                  statusLabel={stage === "settled" ? "Settled" : "Linked"}
+                />
+              ))}
+            </ProcessBranch>
+          </div>
+        </ProcessCard>
         {stage === "approval" && <p role="status">
           Waiting for {progress.paymentId ? "payment" : "Sales"} approval. Refresh after the reviewer decides.
           {progress.approvalHref && <> <a className="underline" href={progress.approvalHref}>Open approval</a></>}

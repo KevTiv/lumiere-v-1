@@ -1,8 +1,15 @@
 "use client"
 
 import { useMemo } from "react"
+import { FileCheck, KeyRound, Laptop } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryResourceState } from "@lumiere/api-client"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+} from "@lumiere/ui/components/process-tree"
 import {
   offboardingForEmployee,
   type OffboardingItemKey,
@@ -14,6 +21,17 @@ const ITEM_LABELS: Record<OffboardingItemKey, { key: string; defaultValue: strin
   assetsReturned: { key: "hr.offboarding.items.assetsReturned", defaultValue: "Assets returned" },
   accessRevoked: { key: "hr.offboarding.items.accessRevoked", defaultValue: "Access revoked" },
   docsCollected: { key: "hr.offboarding.items.docsCollected", defaultValue: "Documents collected" },
+}
+
+function itemIcon(key: OffboardingItemKey) {
+  switch (key) {
+    case "assetsReturned":
+      return <Laptop />
+    case "accessRevoked":
+      return <KeyRound />
+    case "docsCollected":
+      return <FileCheck />
+  }
 }
 
 interface HrOffboardingPanelProps {
@@ -49,32 +67,48 @@ export function HrOffboardingPanel({ state, isLoading, isError, employeeId }: Hr
     )
   }
 
+  const progressText = view.complete
+    ? t("hr.offboarding.complete", { defaultValue: "Offboarding complete" })
+    : t("hr.offboarding.progress", {
+        defaultValue: "{{done}} of {{total}} steps done",
+        done: view.doneCount,
+        total: view.total,
+      })
+
   return (
-    <div className="space-y-3" data-testid="hr-offboarding-panel">
-      <p className="text-sm font-medium">
-        {view.complete
-          ? t("hr.offboarding.complete", { defaultValue: "Offboarding complete" })
-          : t("hr.offboarding.progress", {
-              defaultValue: "{{done}} of {{total}} steps done",
-              done: view.doneCount,
-              total: view.total,
-            })}
-      </p>
-      <ul className="space-y-2">
-        {view.items.map((item) => (
-          <li key={item.key} className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span>{t(ITEM_LABELS[item.key].key, { defaultValue: ITEM_LABELS[item.key].defaultValue })}</span>
-              <span className={item.done ? "font-medium text-success" : "text-muted-foreground"}>
-                {item.done
-                  ? t("hr.offboarding.done", { defaultValue: "Done" })
-                  : t("hr.offboarding.pending", { defaultValue: "Pending" })}
-              </span>
-            </div>
-            {item.notes ? <p className="mt-1 text-xs text-muted-foreground">{item.notes}</p> : null}
-          </li>
-        ))}
-      </ul>
+    <div data-testid="hr-offboarding-panel">
+      <ProcessCard>
+        <ProcessGroup
+          monogram="HR"
+          tone={view.complete ? "success" : "warning"}
+          title={progressText}
+          status={view.complete ? "done" : "attention"}
+          statusLabel={
+            view.complete
+              ? t("hr.offboarding.done", { defaultValue: "Done" })
+              : t("hr.offboarding.pending", { defaultValue: "Pending" })
+          }
+          defaultOpen
+        >
+          <ProcessBranch title={progressText}>
+            {view.items.map((item) => (
+              <ProcessStep
+                key={item.key}
+                icon={itemIcon(item.key)}
+                iconTone={item.done ? "success" : "warning"}
+                title={t(ITEM_LABELS[item.key].key, { defaultValue: ITEM_LABELS[item.key].defaultValue })}
+                detail={item.notes || undefined}
+                status={item.done ? "done" : "attention"}
+                statusLabel={
+                  item.done
+                    ? t("hr.offboarding.done", { defaultValue: "Done" })
+                    : t("hr.offboarding.pending", { defaultValue: "Pending" })
+                }
+              />
+            ))}
+          </ProcessBranch>
+        </ProcessGroup>
+      </ProcessCard>
     </div>
   )
 }

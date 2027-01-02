@@ -4,8 +4,15 @@ import { rowNumber } from "@/lib/row-number"
 import { useMemo, useState } from "react"
 
 import { useTranslation } from "@lumiere/i18n"
+import { CheckSquare, ClipboardList } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+} from "@lumiere/ui/components/process-tree"
 import type { QueryRows } from "@lumiere/query-hooks/http"
 import {
   useAssignOnboardingTemplate,
@@ -142,79 +149,106 @@ export function HrOnboardingPanel({ organizationId, companyId, employeeId }: HrO
     )
   }
 
+  const completedItems = itemProgress.filter(({ prog }) =>
+    String(prog?.status ?? prog?.Status ?? "") === "complete" ||
+    prog?.completedAt != null ||
+    prog?.completed_at != null,
+  ).length
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm">
-          {t("hr.onboarding.statusLabel", { defaultValue: "Status:" })}{" "}
-          <span className="font-medium">
-            {isDone
+      <ProcessCard>
+        <ProcessGroup
+          monogram="HR"
+          tone={isDone ? "success" : "category-1"}
+          title={t("hr.onboarding.statusLabel", { defaultValue: "Status:" })}
+          summary={
+            isDone
               ? t("hr.onboarding.status.complete", { defaultValue: "Complete" })
               : t("hr.onboarding.status.inProgress", {
                   defaultValue: "In progress",
+                })
+          }
+          status={isDone ? "done" : "attention"}
+          statusLabel={
+            isDone
+              ? t("hr.onboarding.status.complete", { defaultValue: "Complete" })
+              : `${completedItems}/${itemProgress.length}`
+          }
+          defaultOpen
+          actions={
+            !isDone ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={markDone.isPending}
+                onClick={() => void run(() => markDone.mutateAsync(employeeId))}
+              >
+                {t("hr.onboarding.markDone", {
+                  defaultValue: "Mark onboarding done",
                 })}
-          </span>
-        </p>
-        {!isDone ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={markDone.isPending}
-            onClick={() => void run(() => markDone.mutateAsync(employeeId))}
+              </Button>
+            ) : undefined
+          }
+        >
+          <ProcessBranch
+            title={
+              isDone
+                ? t("hr.onboarding.status.complete", { defaultValue: "Complete" })
+                : t("hr.onboarding.status.inProgress", { defaultValue: "In progress" })
+            }
+            summary={`${completedItems} of ${itemProgress.length}`}
           >
-            {t("hr.onboarding.markDone", {
-              defaultValue: "Mark onboarding done",
-            })}
-          </Button>
-        ) : null}
-      </div>
-      <ul className="space-y-2">
-        {itemProgress.map(({ item, prog }) => {
-          const itemId = rowId(item)
-          const title = String(
-            item.title ??
-              item.name ??
-              t("hr.onboarding.itemFallback", {
-                defaultValue: "Item {{id}}",
-                id: itemId,
-              }),
-          )
-          const required = Boolean(item.required)
-          const complete =
-            String(prog?.status ?? prog?.Status ?? "") === "complete" ||
-            prog?.completedAt != null ||
-            prog?.completed_at != null
-          return (
-            <li key={itemId} className="flex items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm">
-              <span>
-                {title}
-                {required ? " *" : ""}
-              </span>
-              {complete ? (
-                <span className="text-muted-foreground">{t("hr.onboarding.itemDone", { defaultValue: "Done" })}</span>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={isDone || completeItem.isPending}
-                  onClick={() =>
-                    void run(() =>
-                      completeItem.mutateAsync({
-                        employeeId,
-                        templateItemId: itemId,
-                      }),
-                    )
+            {itemProgress.map(({ item, prog }) => {
+              const itemId = rowId(item)
+              const title = String(
+                item.title ??
+                  item.name ??
+                  t("hr.onboarding.itemFallback", {
+                    defaultValue: "Item {{id}}",
+                    id: itemId,
+                  }),
+              )
+              const required = Boolean(item.required)
+              const complete =
+                String(prog?.status ?? prog?.Status ?? "") === "complete" ||
+                prog?.completedAt != null ||
+                prog?.completed_at != null
+              return (
+                <ProcessStep
+                  key={itemId}
+                  icon={complete ? <CheckSquare /> : <ClipboardList />}
+                  iconTone={complete ? "success" : required ? "warning" : "neutral"}
+                  title={`${title}${required ? " *" : ""}`}
+                  status={complete ? "done" : "attention"}
+                  statusLabel={complete ? t("hr.onboarding.itemDone", { defaultValue: "Done" }) : "Pending"}
+                  actions={
+                    !complete ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={isDone || completeItem.isPending}
+                        onClick={() =>
+                          void run(() =>
+                            completeItem.mutateAsync({
+                              employeeId,
+                              templateItemId: itemId,
+                            }),
+                          )
+                        }
+                      >
+                        {t("hr.onboarding.completeItem", {
+                          defaultValue: "Complete",
+                        })}
+                      </Button>
+                    ) : undefined
                   }
-                >
-                  {t("hr.onboarding.completeItem", {
-                    defaultValue: "Complete",
-                  })}
-                </Button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                />
+              )
+            })}
+          </ProcessBranch>
+        </ProcessGroup>
+      </ProcessCard>
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
