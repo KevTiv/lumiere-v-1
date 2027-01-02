@@ -452,6 +452,8 @@ export interface ProcessStepProps {
   onClick?: () => void
   /** Optional inline expandable drawer content rendered directly under the step row. */
   children?: React.ReactNode
+  /** When false, renders `children` inline without a toggle button (useful for read-only review panels). */
+  collapsible?: boolean
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -479,6 +481,7 @@ export function ProcessStep({
   href,
   onClick,
   children,
+  collapsible = true,
   defaultOpen = false,
   open: controlledOpen,
   onOpenChange,
@@ -489,6 +492,7 @@ export function ProcessStep({
   testId,
 }: ProcessStepProps) {
   const hasDrawer = React.Children.count(children) > 0
+  const isCollapsibleDrawer = hasDrawer && collapsible
   const [open, setOpen] = useControllableOpen(controlledOpen, defaultOpen, onOpenChange)
   const drawerId = React.useId()
 
@@ -516,14 +520,14 @@ export function ProcessStep({
 
   const rowShellClass = cn(
     "flex min-w-0 items-start justify-between gap-3 rounded-md px-2 py-1.5 transition-colors",
-    (active || (hasDrawer && open)) && "bg-primary/6",
+    (active || (isCollapsibleDrawer && open)) && "bg-primary/6",
   )
 
   const triggerClass =
     "flex min-w-0 flex-1 items-start gap-2.5 rounded-md text-start transition-colors hover:bg-muted/45 -mx-1.5 -my-1 px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
   let primaryNode: React.ReactNode
-  if (hasDrawer) {
+  if (isCollapsibleDrawer) {
     primaryNode = (
       <button
         type="button"
@@ -597,7 +601,7 @@ export function ProcessStep({
         </div>
       </div>
 
-      {hasDrawer && open && (
+      {hasDrawer && (!isCollapsibleDrawer || open) && (
         <div
           id={drawerId}
           data-slot="process-step-drawer"
