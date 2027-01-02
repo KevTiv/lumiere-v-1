@@ -9,12 +9,18 @@ import {
   type ImportJobErrorRow,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
-import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react"
+import { AlertCircle, CheckCircle2, FileSpreadsheet, RotateCcw } from "lucide-react"
 import { Spinner } from "@lumiere/ui/components/spinner"
 
-import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import { FileIdentity } from "../components/file-identity"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+  type ProcessStatus,
+} from "../components/process-tree"
 
 export type ImportJobStatusPanelProps = {
   job?: ImportJobRow
@@ -45,10 +51,15 @@ export function ImportJobStatusPanel({
 
   if (isLoading && !job) {
     return (
-      <div className="flex items-center gap-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
-        <Spinner aria-hidden="true" />
-        {t("common.importAssistant.jobPending")}
-      </div>
+      <ProcessCard>
+        <ProcessGroup
+          monogram="IM"
+          tone="info"
+          title={t("common.importAssistant.jobStatusTitle")}
+          summary={t("common.importAssistant.jobPending")}
+          status="running"
+        />
+      </ProcessCard>
     )
   }
 
@@ -78,113 +89,180 @@ export function ImportJobStatusPanel({
     : t("settings.importJob.unknownStatus", { defaultValue: "Status unavailable" })
   const showRollback = canRollbackImportJob(job) && onRollback
 
+  const jobProcessStatus: ProcessStatus = isSuccess
+    ? "done"
+    : isPartial
+      ? "attention"
+      : status === "failed"
+        ? "failed"
+        : status === "pending"
+          ? "running"
+          : isRolledBack
+            ? "idle"
+            : "unavailable"
+
   return (
-    <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-center gap-2">
-        {isSuccess ? (
-          <CheckCircle2 className="h-5 w-5 text-success" />
-        ) : isPartial ? (
-          <AlertTriangle className="h-5 w-5 text-warning" />
-        ) : status === "failed" ? (
-          <AlertCircle className="h-5 w-5 text-destructive" />
-        ) : isRolledBack ? (
-          <RotateCcw className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-        ) : status === "pending" ? (
-          <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
-        ) : null}
-        <p className="font-medium">{t("common.importAssistant.jobStatusTitle")}</p>
-        <Badge variant={isSuccess ? "default" : isPartial ? "secondary" : status === "failed" ? "destructive" : "outline"}>
-          {stateLabel}
-        </Badge>
-        {isRolledBack ? (
-          <span className="text-xs text-muted-foreground">
-            {t("common.importAssistant.rollbackComplete")}
-          </span>
-        ) : null}
-      </div>
+    <section
+      aria-label={t("common.importAssistant.jobStatusTitle")}
+      className="@container/job-status min-w-0 [overflow-wrap:anywhere]"
+    >
+      <ProcessCard>
+        <ProcessGroup
+          monogram="IM"
+          tone={
+            isSuccess
+              ? "success"
+              : isPartial
+                ? "warning"
+                : status === "failed"
+                  ? "destructive"
+                  : "category-1"
+          }
+          title={t("common.importAssistant.jobStatusTitle")}
+          summary={
+            isRolledBack
+              ? t("common.importAssistant.rollbackComplete")
+              : `${importedRows} / ${totalRows}`
+          }
+          status={jobProcessStatus}
+          statusLabel={stateLabel}
+          defaultOpen
+          bodyClassName="space-y-3"
+        >
+          {fileName ? <FileIdentity fileName={fileName} /> : null}
 
-      {fileName ? <FileIdentity fileName={fileName} /> : null}
-
-      <div className="grid gap-2 text-sm tabular-nums @min-[26rem]/job-status:grid-cols-3">
-        <div>
-          <span className="text-muted-foreground">{t("common.importAssistant.jobTotal")}: </span>
-          {totalRows}
-        </div>
-        <div>
-          <span className="text-muted-foreground">{t("common.importAssistant.jobImported")}: </span>
-          {importedRows}
-        </div>
-        <div>
-          <span className="text-muted-foreground">{t("common.importAssistant.jobErrors")}: </span>
-          {errorRows}
-        </div>
-      </div>
-
-      {jobErrors.length > 0 ? (
-        <ul className="max-h-56 space-y-2 overflow-auto text-sm" aria-label={t("common.importAssistant.jobErrors")}>
-          {jobErrors.map((row, index) => (
-            <li key={String(row.id ?? index)} className="p-2 [overflow-wrap:anywhere]">
-              {t("common.csvImportDialog.rowError", {
-                defaultValue: "Row {{row}}: {{message}}",
-                row: row.rowNumber ?? row.row_number ?? "?",
-                message: row.errorMessage ?? row.error_message ?? "",
-              })}
-              {row.fieldName ?? row.field_name ? <span className="ml-2 text-muted-foreground">({row.fieldName ?? row.field_name})</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {onLoadMoreErrors ? (
-        <Button type="button" variant="outline" size="sm" disabled={isLoadingMoreErrors} onClick={onLoadMoreErrors}>
-          {isLoadingMoreErrors
-            ? t("settings.importJob.errorsLoading", { defaultValue: "Loading import row errors…" })
-            : t("settings.importJob.loadMoreErrors", { defaultValue: "Load more row errors" })}
-        </Button>
-      ) : null}
-
-      {jobErrors.length > 0 && !onLoadMoreErrors ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadImportJobErrorsCsv(
-                jobErrors,
-                `${fileName?.replace(/\.csv$/i, "") || "import"}-errors.csv`,
-              )
-            }
+          <ProcessBranch
+            title={fileName || "Import summary"}
+            summary={`${t("common.importAssistant.jobTotal")}: ${totalRows} · ${t("common.importAssistant.jobImported")}: ${importedRows} · ${t("common.importAssistant.jobErrors")}: ${errorRows}`}
           >
-            {t("common.importAssistant.downloadErrors")}
-          </Button>
-          {onRetryFailedRows && retryRowCount > 0 ? (
-            <Button type="button" variant="secondary" size="sm" onClick={onRetryFailedRows}>
-              <RotateCcw className="mr-2 h-4 w-4" />
-              {t("common.importAssistant.retryFailedRows", { count: retryRowCount })}
-            </Button>
+            <ProcessStep
+              icon={<FileSpreadsheet />}
+              iconTone="category-1"
+              title={t("common.importAssistant.jobTotal")}
+              detail={String(totalRows)}
+              status="done"
+              statusLabel={String(totalRows)}
+            />
+            <ProcessStep
+              icon={<CheckCircle2 />}
+              iconTone={importedRows > 0 ? "success" : "neutral"}
+              title={t("common.importAssistant.jobImported")}
+              detail={String(importedRows)}
+              status={
+                status === "pending"
+                  ? "running"
+                  : importedRows > 0
+                    ? "done"
+                    : "idle"
+              }
+              statusLabel={String(importedRows)}
+            />
+            <ProcessStep
+              icon={errorRows > 0 ? <AlertCircle /> : <CheckCircle2 />}
+              iconTone={errorRows > 0 ? "destructive" : "success"}
+              title={t("common.importAssistant.jobErrors")}
+              detail={String(errorRows)}
+              status={errorRows > 0 ? "failed" : "done"}
+              statusLabel={String(errorRows)}
+              defaultOpen={jobErrors.length > 0 || Boolean(onLoadMoreErrors)}
+            >
+              {jobErrors.length > 0 || onLoadMoreErrors ? (
+                <div className="space-y-2.5">
+                  {jobErrors.length > 0 ? (
+                    <ul
+                      className="max-h-56 space-y-1.5 overflow-auto text-xs"
+                      aria-label={t("common.importAssistant.jobErrors")}
+                    >
+                      {jobErrors.map((row, index) => (
+                        <li key={String(row.id ?? index)} className="[overflow-wrap:anywhere]">
+                          {t("common.csvImportDialog.rowError", {
+                            defaultValue: "Row {{row}}: {{message}}",
+                            row: row.rowNumber ?? row.row_number ?? "?",
+                            message: row.errorMessage ?? row.error_message ?? "",
+                          })}
+                          {row.fieldName ?? row.field_name ? (
+                            <span className="ml-2 text-muted-foreground">
+                              ({row.fieldName ?? row.field_name})
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+
+                  {onLoadMoreErrors ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isLoadingMoreErrors}
+                      onClick={onLoadMoreErrors}
+                    >
+                      {isLoadingMoreErrors
+                        ? t("settings.importJob.errorsLoading", {
+                            defaultValue: "Loading import row errors…",
+                          })
+                        : t("settings.importJob.loadMoreErrors", {
+                            defaultValue: "Load more row errors",
+                          })}
+                    </Button>
+                  ) : null}
+
+                  {jobErrors.length > 0 && !onLoadMoreErrors ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          downloadImportJobErrorsCsv(
+                            jobErrors,
+                            `${fileName?.replace(/\.csv$/i, "") || "import"}-errors.csv`,
+                          )
+                        }
+                      >
+                        {t("common.importAssistant.downloadErrors")}
+                      </Button>
+                      {onRetryFailedRows && retryRowCount > 0 ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={onRetryFailedRows}
+                        >
+                          <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />
+                          {t("common.importAssistant.retryFailedRows", {
+                            count: retryRowCount,
+                          })}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </ProcessStep>
+          </ProcessBranch>
+
+          {showRollback ? (
+            <div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isRollbackPending}
+                onClick={onRollback}
+              >
+                {isRollbackPending ? (
+                  <Spinner aria-hidden="true" className="mr-2" />
+                ) : (
+                  <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />
+                )}
+                {t("common.importAssistant.rollbackImport")}
+              </Button>
+            </div>
           ) : null}
-        </div>
-      ) : null}
-
-      {showRollback ? (
-        <div>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={isRollbackPending}
-            onClick={onRollback}
-          >
-            {isRollbackPending ? (
-              <Spinner aria-hidden="true" className="mr-2" />
-            ) : (
-              <RotateCcw className="mr-2 h-4 w-4" />
-            )}
-            {t("common.importAssistant.rollbackImport")}
-          </Button>
-        </div>
-      ) : null}
+        </ProcessGroup>
+      </ProcessCard>
     </section>
   )
 }

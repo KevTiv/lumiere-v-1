@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
+import { Globe } from "lucide-react"
 
 import { useTranslation } from "@lumiere/i18n"
 import type {
@@ -8,14 +9,13 @@ import type {
   CountryPackDefinitionRow,
 } from "@lumiere/query-hooks/hooks/organization-company"
 import { Badge } from "@/components/ui/badge"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+} from "../components/process-tree"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 
@@ -83,20 +83,39 @@ export function CountryPackReadinessPanel({
   const normalizedCompanyCountry =
     companyCountryCode?.trim().toUpperCase() ?? ""
 
+  const cardTitle = title ?? t("settings.organization.countryPacks.cardTitle")
+  const cardDescription =
+    description ?? t("settings.organization.countryPacks.cardDescription")
+  const enabledCount = rows.filter((pack) => pack.enabled).length
+
   return (
-    <Card data-testid="country-pack-readiness-panel">
-      <CardHeader>
-        <CardTitle>
-          {title ?? t("settings.organization.countryPacks.cardTitle")}
-        </CardTitle>
-        <CardDescription>
-          {description ??
-            t("settings.organization.countryPacks.cardDescription")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="max-w-2xl space-y-4">
+    <ProcessCard testId="country-pack-readiness-panel">
+      <ProcessGroup
+        monogram="CP"
+        tone={dataState.status !== "ready" ? "warning" : enabledCount > 0 ? "success" : "category-1"}
+        title={cardTitle}
+        summary={cardDescription}
+        status={
+          dataState.status === "loading"
+            ? "running"
+            : dataState.status !== "ready"
+              ? "unavailable"
+              : enabledCount > 0
+                ? "done"
+                : "idle"
+        }
+        statusLabel={
+          dataState.status === "ready"
+            ? `${enabledCount}/${rows.length}`
+            : undefined
+        }
+        defaultOpen
+        bodyClassName="max-w-3xl space-y-3"
+      >
         {dataState.status === "loading" ? (
-          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("common.loading")}
+          </p>
         ) : dataState.status !== "ready" ? (
           <ModuleDataNotice state={dataState} />
         ) : rows.length === 0 ? (
@@ -104,7 +123,10 @@ export function CountryPackReadinessPanel({
             {t("settings.organization.countryPacks.emptyCatalog")}
           </p>
         ) : (
-          <ul className="divide-y divide-divider rounded-(--panel-radius) bg-muted/30">
+          <ProcessBranch
+            title="Available packs"
+            summary={`${enabledCount} of ${rows.length} enabled`}
+          >
             {rows.map((pack) => {
               const countryMismatch = Boolean(
                 normalizedCompanyCountry &&
@@ -113,35 +135,85 @@ export function CountryPackReadinessPanel({
               )
               const activationDisabled =
                 isPending || (!pack.enabled && !pack.canActivate)
+              const hasDetails = Boolean(
+                pack.activationBlock ||
+                pack.complianceEvidence.officialSources.length > 0 ||
+                countryMismatch,
+              )
+              const metaSummary = [
+                pack.countryCode,
+                pack.region
+                  ? t("settings.organization.countryPacks.regionLabel", {
+                      region: pack.region,
+                    })
+                  : null,
+                t("settings.organization.countryPacks.versionLabel", {
+                  version: pack.version,
+                }),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+
               return (
-                <li key={pack.packKey} className="space-y-3 px-4 py-3">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium">{pack.name}</p>
-                        <Badge
-                          variant={
-                            pack.acceptanceStatus === "accepted"
-                              ? "success"
-                              : "secondary"
-                          }
-                        >
-                          {t(
-                            `settings.organization.countryPacks.acceptance.${pack.acceptanceStatus}`,
-                            {
-                              defaultValue: pack.acceptanceStatus,
-                            },
-                          )}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {pack.countryCode}
-                        {pack.region
-                          ? ` · ${t("settings.organization.countryPacks.regionLabel", { region: pack.region })}`
-                          : ""}
-                        {` · ${t("settings.organization.countryPacks.versionLabel", { version: pack.version })}`}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
+                <ProcessStep
+                  key={pack.packKey}
+                  icon={<Globe />}
+                  iconTone={
+                    pack.enabled
+                      ? "success"
+                      : pack.activationBlock
+                        ? "warning"
+                        : "category-1"
+                  }
+                  title={
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span>{pack.name}</span>
+                      <Badge
+                        variant={
+                          pack.acceptanceStatus === "accepted"
+                            ? "success"
+                            : "secondary"
+                        }
+                      >
+                        {t(
+                          `settings.organization.countryPacks.acceptance.${pack.acceptanceStatus}`,
+                          { defaultValue: pack.acceptanceStatus },
+                        )}
+                      </Badge>
+                    </span>
+                  }
+                  detail={metaSummary}
+                  status={
+                    pack.enabled
+                      ? "done"
+                      : pack.activationBlock
+                        ? "blocked"
+                        : "idle"
+                  }
+                  statusLabel={
+                    pack.enabled
+                      ? t("settings.organization.countryPacks.enabled")
+                      : t("settings.organization.countryPacks.disabled")
+                  }
+                  defaultOpen={hasDetails}
+                  actions={
+                    <Switch
+                      checked={pack.enabled}
+                      disabled={activationDisabled}
+                      onCheckedChange={(checked) => {
+                        if (checked && !pack.canActivate) return
+                        void onEnabledChange(pack.packKey, checked)
+                      }}
+                      aria-label={t(
+                        "settings.organization.countryPacks.toggleLabel",
+                        { pack: pack.name },
+                      )}
+                    />
+                  }
+                >
+                  <div className="space-y-2.5 text-xs">
+                    <div className="space-y-0.5 text-muted-foreground">
+                      <p>
                         {t(
                           "settings.organization.countryPacks.effectiveWindow",
                           {
@@ -150,107 +222,88 @@ export function CountryPackReadinessPanel({
                           },
                         )}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p>
                         {pack.pinnedPackVersion
                           ? t(
                               "settings.organization.countryPacks.pinnedVersion",
-                              {
-                                version: pack.pinnedPackVersion,
-                              },
+                              { version: pack.pinnedPackVersion },
                             )
                           : t("settings.organization.countryPacks.notPinned")}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant={pack.enabled ? "default" : "secondary"}>
-                        {pack.enabled
-                          ? t("settings.organization.countryPacks.enabled")
-                          : t("settings.organization.countryPacks.disabled")}
-                      </Badge>
-                      <Switch
-                        checked={pack.enabled}
-                        disabled={activationDisabled}
-                        onCheckedChange={(checked) => {
-                          if (checked && !pack.canActivate) return
-                          void onEnabledChange(pack.packKey, checked)
-                        }}
-                        aria-label={t(
-                          "settings.organization.countryPacks.toggleLabel",
-                          {
-                            pack: pack.name,
-                          },
-                        )}
-                      />
-                    </div>
-                  </div>
-                  {pack.activationBlock ? (
-                    <p
-                      className="rounded-(--panel-radius) bg-warning/10 px-3 py-2 text-xs text-warning"
-                      data-testid={`country-pack-block-${pack.packKey}`}
-                    >
-                      {blockLabel(pack.activationBlock, t)}
-                    </p>
-                  ) : null}
-                  {pack.complianceEvidence.officialSources.length > 0 ? (
-                    <div
-                      className="space-y-2 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-xs"
-                      data-testid={`country-pack-evidence-${pack.packKey}`}
-                    >
-                      <p className="font-medium">
-                        {t(
-                          "settings.organization.countryPacks.evidenceSummary",
-                          {
-                            date: pack.complianceEvidence.lastReviewedOn ?? "—",
-                            count:
-                              pack.complianceEvidence.officialSources.length,
-                          },
-                        )}
+                    {pack.activationBlock ? (
+                      <p
+                        className="rounded-(--panel-radius) bg-warning/10 px-3 py-2 text-xs text-warning"
+                        data-testid={`country-pack-block-${pack.packKey}`}
+                      >
+                        {blockLabel(pack.activationBlock, t)}
                       </p>
-                      <ul className="space-y-1 text-muted-foreground">
-                        {pack.complianceEvidence.officialSources.map(
-                          (source) => (
-                            <li key={`${source.url}:${source.accessedOn}`}>
-                              <a
-                                className="underline underline-offset-2"
-                                href={source.url}
-                                rel="noreferrer"
-                                target="_blank"
-                              >
-                                {source.authority}: {source.title}
-                              </a>
-                            </li>
-                          ),
-                        )}
-                      </ul>
-                      {pack.complianceEvidence.confirmationRequired.length >
-                      0 ? (
-                        <p className="text-warning">
+                    ) : null}
+                    {pack.complianceEvidence.officialSources.length > 0 ? (
+                      <div
+                        className="space-y-2 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-xs"
+                        data-testid={`country-pack-evidence-${pack.packKey}`}
+                      >
+                        <p className="font-medium text-foreground">
                           {t(
-                            "settings.organization.countryPacks.decisionsRemaining",
+                            "settings.organization.countryPacks.evidenceSummary",
                             {
+                              date:
+                                pack.complianceEvidence.lastReviewedOn ?? "—",
                               count:
-                                pack.complianceEvidence.confirmationRequired
-                                  .length,
+                                pack.complianceEvidence.officialSources.length,
                             },
                           )}
                         </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {countryMismatch ? (
-                    <p className="text-xs text-warning">
-                      {t("settings.organization.countryPacks.countryMismatch", {
-                        companyCountry: normalizedCompanyCountry,
-                        packCountry: pack.countryCode,
-                      })}
-                    </p>
-                  ) : null}
-                </li>
+                        <ul className="space-y-1 text-muted-foreground">
+                          {pack.complianceEvidence.officialSources.map(
+                            (source) => (
+                              <li key={`${source.url}:${source.accessedOn}`}>
+                                <a
+                                  className="underline underline-offset-2"
+                                  href={source.url}
+                                  rel="noreferrer"
+                                  target="_blank"
+                                >
+                                  {source.authority}: {source.title}
+                                </a>
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                        {pack.complianceEvidence.confirmationRequired.length >
+                        0 ? (
+                          <p className="text-warning">
+                            {t(
+                              "settings.organization.countryPacks.decisionsRemaining",
+                              {
+                                count:
+                                  pack.complianceEvidence.confirmationRequired
+                                    .length,
+                              },
+                            )}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {countryMismatch ? (
+                      <p className="text-xs text-warning">
+                        {t(
+                          "settings.organization.countryPacks.countryMismatch",
+                          {
+                            companyCountry: normalizedCompanyCountry,
+                            packCountry: pack.countryCode,
+                          },
+                        )}
+                      </p>
+                    ) : null}
+                  </div>
+                </ProcessStep>
               )
             })}
-          </ul>
+          </ProcessBranch>
         )}
-      </CardContent>
-    </Card>
+      </ProcessGroup>
+    </ProcessCard>
   )
 }

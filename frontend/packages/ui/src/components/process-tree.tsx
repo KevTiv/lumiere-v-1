@@ -459,6 +459,8 @@ export interface ProcessStepProps {
   active?: boolean
   /** Optional raw domain status preserved on `data-status` for test/analytics selectors. */
   dataStatus?: string
+  /** Optional extra `data-*` attributes forwarded to the `<li>` element. */
+  dataAttributes?: Record<`data-${string}`, string | undefined>
   className?: string
   drawerClassName?: string
   testId?: string
@@ -484,6 +486,7 @@ export function ProcessStep({
   onOpenChange,
   active = false,
   dataStatus,
+  dataAttributes,
   className,
   drawerClassName,
   testId,
@@ -580,6 +583,7 @@ export function ProcessStep({
       data-slot="process-step"
       data-status={dataStatus ?? status}
       data-testid={testId}
+      {...dataAttributes}
       className={cn("ui-process-tree-item min-w-0", className)}
     >
       <div className={rowShellClass}>
