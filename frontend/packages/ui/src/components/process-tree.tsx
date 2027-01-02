@@ -451,6 +451,8 @@ export interface ProcessStepProps {
   onOpenChange?: (open: boolean) => void
   /** Highlights the currently active step subtly. */
   active?: boolean
+  /** Optional raw domain status preserved on `data-status` for test/analytics selectors. */
+  dataStatus?: string
   className?: string
   drawerClassName?: string
   testId?: string
@@ -475,6 +477,7 @@ export function ProcessStep({
   open: controlledOpen,
   onOpenChange,
   active = false,
+  dataStatus,
   className,
   drawerClassName,
   testId,
@@ -569,7 +572,7 @@ export function ProcessStep({
   return (
     <li
       data-slot="process-step"
-      data-status={status}
+      data-status={dataStatus ?? status}
       data-testid={testId}
       className={cn("ui-process-tree-item min-w-0", className)}
     >
