@@ -254,7 +254,9 @@
   [data-slot="tabs-trigger"],
   [data-slot="select-trigger"],
   [data-slot="dialog-close"],
-  [data-slot="input"] {
+  [data-slot="input"],
+  [data-slot="process-group-trigger"],
+  [data-slot="process-step-trigger"] {
     min-height: 2.75rem;
   }
   #dashboard-navigation nav a,
@@ -326,4 +328,55 @@
 /* The shared label already spaces its children by 0.5rem. */
 [data-slot="label"] > [data-required-mark] {
   margin-inline-start: -0.5rem;
+}
+
+/* ProcessTree: calm curved tree connectors (RTL-safe via logical properties). */
+.ui-process-tree-list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ui-process-tree-item {
+  position: relative;
+  padding-inline-start: 1.875rem;
+  --process-elbow-h: 1.25rem;
+}
+
+[data-density="compact"] .ui-process-tree-item {
+  --process-elbow-h: 1.05rem;
+}
+
+.ui-process-tree-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.4375rem;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: hsl(var(--border));
+  pointer-events: none;
+}
+
+.ui-process-tree-item::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.4375rem;
+  top: 0;
+  height: var(--process-elbow-h);
+  width: 1rem;
+  border-inline-start: 1px solid hsl(var(--border));
+  border-bottom: 1px solid hsl(var(--border));
+  border-end-start-radius: 0.5rem;
+  pointer-events: none;
+}
+
+.ui-process-tree-item:first-child::after {
+  top: -0.3125rem;
+  height: calc(var(--process-elbow-h) + 0.3125rem);
+}
+
+.ui-process-tree-item:first-child:not(:last-child)::before {
+  top: -0.3125rem;
 }
