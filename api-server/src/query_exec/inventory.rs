@@ -1,6 +1,5 @@
 //! Scoped inventory query handlers.
 
-use super::company_scope::company_ids_for_organization;
 use super::company_scope::resolve_inventory_company_id;
 use super::row_values::{row_company_matches, row_u64};
 use crate::error::ApiError;
@@ -87,67 +86,57 @@ pub(super) fn retain_company_product_rows(
     });
 }
 
+fn filter_pos_config_rows(company_id: u64, rows: &mut Vec<Value>) {
+    rows.retain(|row| row_company_matches(row, company_id, false));
+}
+
+fn pos_config_ids_for_company(config_rows: &[Value], company_id: u64) -> HashSet<u64> {
+    config_rows
+        .iter()
+        .filter(|row| row_company_matches(row, company_id, false))
+        .filter_map(|row| row_u64(row, "id", "id").ok().flatten())
+        .filter(|id| *id > 0)
+        .collect()
+}
+
+fn filter_pos_session_rows(config_ids: &HashSet<u64>, rows: &mut Vec<Value>) {
+    rows.retain(|row| {
+        row_u64(row, "configId", "config_id")
+            .ok()
+            .flatten()
+            .is_some_and(|id| config_ids.contains(&id))
+    });
+}
+
 pub(super) async fn read_pos_configs(
     client: &StdbClient,
-    organization_id: u64,
+    company_id: u64,
     fa: Option<&FieldAccessContext>,
 ) -> Result<Vec<Value>, ApiError> {
-    let ids = company_ids_for_organization(client, organization_id, fa).await?;
-    if ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let company_set: HashSet<u64> = ids.iter().copied().collect();
     let col = resolve_http_sql_columns("pos-configs", fa).map_err(ApiError::Internal)?;
     let sql = format!("SELECT {} FROM pos_config", col.join(", "));
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    rows.retain(|r| {
-        r.get("companyId")
-            .or_else(|| r.get("company_id"))
-            .and_then(|v| v.as_u64())
-            .is_some_and(|cid| company_set.contains(&cid))
-    });
+    filter_pos_config_rows(company_id, &mut rows);
     rows.sort_by(|a, b| {
         let an = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
         let bn = b.get("name").and_then(|v| v.as_str()).unwrap_or("");
         an.cmp(bn)
     });
-    return Ok(rows);
+    Ok(rows)
 }
 
 pub(super) async fn read_pos_sessions(
     client: &StdbClient,
-    organization_id: u64,
+    company_id: u64,
     fa: Option<&FieldAccessContext>,
 ) -> Result<Vec<Value>, ApiError> {
     // Two-level scoping: company -> pos_config -> pos_session. SpacetimeDB SQL does
     // not support `IN (...)`, so resolve both levels in Rust.
-    let ids = company_ids_for_organization(client, organization_id, fa).await?;
-    if ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let company_set: HashSet<u64> = ids.iter().copied().collect();
-
     let config_rows = client
         .query_sql("SELECT id, company_id FROM pos_config")
         .await
         .map_err(ApiError::internal)?;
-    let config_set: HashSet<u64> = config_rows
-        .iter()
-        .filter(|r| {
-            r.get("companyId")
-                .or_else(|| r.get("company_id"))
-                .and_then(|v| v.as_u64())
-                .is_some_and(|cid| company_set.contains(&cid))
-        })
-        .filter_map(|r| {
-            r.get("id").and_then(|v| v.as_u64()).or_else(|| {
-                r.get("id")
-                    .and_then(|x| x.as_str())
-                    .and_then(|s| s.parse().ok())
-            })
-        })
-        .filter(|id| *id > 0)
-        .collect();
+    let config_set = pos_config_ids_for_company(&config_rows, company_id);
     if config_set.is_empty() {
         return Ok(vec![]);
     }
@@ -155,12 +144,7 @@ pub(super) async fn read_pos_sessions(
     let col = resolve_http_sql_columns("pos-sessions", fa).map_err(ApiError::Internal)?;
     let sql = format!("SELECT {} FROM pos_session", col.join(", "));
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    rows.retain(|r| {
-        r.get("configId")
-            .or_else(|| r.get("config_id"))
-            .and_then(|v| v.as_u64())
-            .is_some_and(|id| config_set.contains(&id))
-    });
+    filter_pos_session_rows(&config_set, &mut rows);
     rows.sort_by(|a, b| {
         let asa = a
             .get("startAt")
@@ -182,7 +166,7 @@ pub(super) async fn read_pos_sessions(
             .unwrap_or(0.0);
         bsa.partial_cmp(&asa).unwrap_or(std::cmp::Ordering::Equal)
     });
-    return Ok(rows);
+    Ok(rows)
 }
 
 pub(super) async fn read_delivery_carriers(
@@ -288,5 +272,41 @@ mod tests {
             .filter_map(|row| row.get("id").and_then(Value::as_u64))
             .collect();
         assert_eq!(ids, vec![1, 2, 4, 5]);
+    }
+
+    #[test]
+    fn pos_configs_and_sessions_filter_to_selected_company() {
+        let mut configs = vec![
+            json!({"id": 1, "companyId": 10}),
+            json!({"id": 2, "company_id": "10"}),
+            json!({"id": 3, "companyId": 20}),
+            json!({"id": 4}),
+        ];
+        let config_ids = pos_config_ids_for_company(&configs, 10);
+        assert_eq!(config_ids, HashSet::from([1, 2]));
+
+        filter_pos_config_rows(10, &mut configs);
+        assert_eq!(
+            configs
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+
+        let mut sessions = vec![
+            json!({"id": 100, "configId": 1}),
+            json!({"id": 101, "config_id": "2"}),
+            json!({"id": 102, "configId": 3}),
+            json!({"id": 103}),
+        ];
+        filter_pos_session_rows(&config_ids, &mut sessions);
+        assert_eq!(
+            sessions
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            vec![100, 101]
+        );
     }
 }

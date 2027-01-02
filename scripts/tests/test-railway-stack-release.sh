@@ -170,12 +170,45 @@ env "${common_env[@]}" TEST_RAILWAY_STATUS_FILE="$TMP/skipped-latest.json" \
   TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/long-skipped-history.json" \
   bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres
 
-printf '[{"id":"skipped-newer","status":"SKIPPED"},{"id":"failed-newer","status":"FAILED"},{"id":"dep-1","status":"SUCCESS"}]\n' \
+printf '[{"id":"skipped-newer","status":"SKIPPED"},{"id":"failed-newer","status":"FAILED"},{"id":"dep-1", "status":"SUCCESS"}]\n' \
   >"$TMP/failed-behind-skipped.json"
 if env "${common_env[@]}" TEST_RAILWAY_STATUS_FILE="$TMP/skipped-latest.json" \
   TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/failed-behind-skipped.json" \
   bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres >/dev/null 2>&1; then
   echo "skipped record hid a failed rollout" >&2
+  exit 1
+fi
+
+jq -n '[range(0; 101) | {id: ("skipped-" + tostring), status: "SKIPPED"}]' \
+  >"$TMP/all-skipped-window.json"
+env "${common_env[@]}" TEST_RAILWAY_STATUS_FILE="$TMP/active-services.json" \
+  TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/all-skipped-window.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres
+
+if env "${common_env[@]}" RAILWAY_GATE_TIMEOUT_SECONDS=1 \
+  TEST_RAILWAY_STATUS_FILE="$TMP/skipped-latest.json" \
+  TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/all-skipped-window.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres >/dev/null 2>&1; then
+  echo "all-skipped window passed with skipped latestDeployment" >&2
+  exit 1
+fi
+
+jq '.environments.edges[0].node.serviceInstances.edges[0].node.activeDeployments[0].id = "older-unrelated"' \
+  "$TMP/active-services.json" >"$TMP/all-skipped-mismatched.json"
+if env "${common_env[@]}" RAILWAY_GATE_TIMEOUT_SECONDS=1 \
+  TEST_RAILWAY_STATUS_FILE="$TMP/all-skipped-mismatched.json" \
+  TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/all-skipped-window.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres >/dev/null 2>&1; then
+  echo "all-skipped window passed with mismatched active deployment" >&2
+  exit 1
+fi
+
+printf '[]\n' >"$TMP/empty-deployments.json"
+if env "${common_env[@]}" RAILWAY_GATE_TIMEOUT_SECONDS=1 \
+  TEST_RAILWAY_STATUS_FILE="$TMP/active-services.json" \
+  TEST_RAILWAY_DEPLOYMENTS_FILE="$TMP/empty-deployments.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" gate Postgres >/dev/null 2>&1; then
+  echo "empty deployment list passed gate" >&2
   exit 1
 fi
 

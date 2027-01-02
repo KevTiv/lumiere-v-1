@@ -15,6 +15,9 @@ import { useDeletedDocumentFolders } from "../../../query-hooks/src/hooks/docume
 import { moduleCollection } from "../lib/module-data-state"
 
 const transport = vi.hoisted(() => ({ read: vi.fn() }))
+vi.mock("@lumiere/erp-session", () => ({
+  useErpSession: () => ({ activeCompanyId: 3, activeCompanyReady: true }),
+}))
 vi.mock("../../../query-hooks/src/http", () => ({
   apiFetch: async (path: string) => Response.json({ data: await transport.read(path) }),
   fetchQueryList: transport.read,

@@ -7,6 +7,7 @@ import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tansta
 import { scalarToU64, type ScalarId } from '@lumiere/erp-shared/u64'
 
 import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../company-query"
 import { dispatchNamedOperation } from '../operation-dispatch'
 import { withCompanyScope } from "@lumiere/erp-shared/org-scoped"
 import { encodeOptionalString, stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
@@ -141,13 +142,17 @@ export function useMrpRoutingWorkcenters(
 
 export function useQualityChecks(
   organizationId: bigint,
-  initialData?: QualityCheck[],
+  _initialData?: QualityCheck[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QualityCheck[]>({
-    queryKey: ['quality-checks', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/quality-checks', 'Failed to fetch quality checks'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions(
+      'quality-checks',
+      organizationId,
+      'Failed to fetch quality checks',
+      companyId,
+    ),
+    enabled,
   })
 }
 

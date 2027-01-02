@@ -32,15 +32,9 @@ export function useOpportunities(
 
 export function useOpportunityLines(
   organizationId: bigint,
-  initialData?: QueryRows,
+  _initialData?: QueryRows,
 ) {
-  return useQuery<QueryRows>({
-    queryKey: ["opportunity-lines", rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList("/api/query/opportunity-lines", "Failed to fetch opportunity lines"),
-    staleTime: 30_000,
-    initialData,
-  })
+  return useSubscriptionAwareQuery("opportunity-lines", organizationId)
 }
 
 export function useOpportunityStages(
@@ -85,37 +79,21 @@ export function useContactTags(
   organizationId: bigint,
   initialData?: ContactTag[],
 ) {
-  return useQuery<ContactTag[]>({
-    queryKey: ["contact-tags", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/contact-tags", "Failed to fetch contact tags"),
-    staleTime: 30_000,
-    initialData,
-  })
+  return useSubscriptionAwareQuery("contact-tags", organizationId, { initialData })
 }
 
 export function useContactCategories(
   organizationId: bigint,
-  initialData?: QueryRows,
+  _initialData?: QueryRows,
 ) {
-  return useQuery<QueryRows>({
-    queryKey: ["contact-categories", rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList("/api/query/contact-categories", "Failed to fetch contact categories"),
-    staleTime: 30_000,
-    initialData,
-  })
+  return useSubscriptionAwareQuery("contact-categories", organizationId)
 }
 
 export function useContactSegments(
   organizationId: bigint,
   initialData?: ContactSegment[],
 ) {
-  return useQuery<ContactSegment[]>({
-    queryKey: ["contact-segments", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/contact-segments", "Failed to fetch contact segments"),
-    staleTime: 30_000,
-    initialData,
-  })
+  return useSubscriptionAwareQuery("contact-segments", organizationId, { initialData })
 }
 
 export function useActivities(

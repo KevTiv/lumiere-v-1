@@ -13,6 +13,7 @@ import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch, coalesceQueryInitialData, fetchQueryList, rqBigIntKey } from '../http';
+import { companyScopedListQueryOptions, useActiveCompanyScope } from '../company-query';
 import { stdbParamsToJson } from '@lumiere/erp-shared/stdb-params-json';
 import {
   parseStrictU64,
@@ -37,40 +38,47 @@ import { matchesDrawerChange, type DrawerChange } from './pos-drawer';
 
 export function usePosTerminals(
   organizationId: bigint,
-  initialData?: PosTerminal[],
+  _initialData?: PosTerminal[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<PosTerminal[]>({
-    queryKey: ['pos-terminals', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/pos-terminals',
-        'Failed to fetch POS terminals',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...companyScopedListQueryOptions(
+      'pos-terminals',
+      organizationId,
+      'Failed to fetch POS terminals',
+      companyId,
+    ),
+    enabled,
   });
 }
 
-export function usePosConfigs(organizationId: bigint, initialData?: PosConfig[]) {
+export function usePosConfigs(organizationId: bigint, _initialData?: PosConfig[]) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<PosConfig[]>({
-    queryKey: ['pos-configs', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/pos-configs', 'Failed to fetch POS configs'),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...companyScopedListQueryOptions(
+      'pos-configs',
+      organizationId,
+      'Failed to fetch POS configs',
+      companyId,
+    ),
+    enabled,
   });
 }
 
 export function usePosSessions(
   organizationId: bigint,
-  initialData?: PosSession[],
+  _initialData?: PosSession[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<PosSession[]>({
-    queryKey: ['pos-sessions', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/pos-sessions', 'Failed to fetch POS sessions'),
-    staleTime: 15_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...companyScopedListQueryOptions(
+      'pos-sessions',
+      organizationId,
+      'Failed to fetch POS sessions',
+      companyId,
+      { staleTime: 15_000 },
+    ),
+    enabled,
   });
 }
 

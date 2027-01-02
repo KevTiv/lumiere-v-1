@@ -94,22 +94,23 @@ describe("Fleet lifecycle query and command contracts", () => {
     }
   })
 
-  it("reads every lifecycle history through its matching organization-scoped resource", () => {
-    const sharedReader = localFunction("useFleetHistory")
-    assert.match(
-      sharedReader,
-      /queryKey:\s*\[\s*resource\s*,\s*rqBigIntKey\(organizationId\)\s*\]/,
-    )
-    assert.match(sharedReader, /fetchQueryList\(fleetHistoryPath\(resource\)/)
+  it("reads company-scoped lifecycle history through active company scope and org-shared service types", () => {
+    const sharedReader = localFunction("useFleetCompanyHistory")
+    assert.match(sharedReader, /useActiveCompanyScope\(organizationId\)/)
+    assert.match(sharedReader, /companyScopedListQueryOptions\(\s*resource\s*,\s*organizationId/)
 
+    assert.ok(
+      HOOK_SOURCE.includes(`export const useFleetServiceTypes`) &&
+        HOOK_SOURCE.includes(`fetchQueryList(fleetHistoryPath("fleet-service-types")`),
+      "useFleetServiceTypes does not read fleet-service-types",
+    )
     for (const [hook, resource] of [
-      ["useFleetServiceTypes", "fleet-service-types"],
       ["useFleetServiceRecords", "fleet-service-records"],
       ["useFleetInspections", "fleet-inspections"],
     ] as const) {
       assert.ok(
         HOOK_SOURCE.includes(`export const ${hook}`) &&
-          HOOK_SOURCE.includes(`useFleetHistory("${resource}", organizationId)`),
+          HOOK_SOURCE.includes(`useFleetCompanyHistory("${resource}", organizationId)`),
         `${hook} does not read ${resource}`,
       )
     }

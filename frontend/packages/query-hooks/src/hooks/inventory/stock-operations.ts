@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useErpSession } from '@lumiere/erp-session'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../../company-query"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { workflowErrorFromResponse } from "@lumiere/erp-workflows"
 import { callStdbOperation } from "../stdb"
@@ -1313,14 +1314,15 @@ export function useCreateReplenishmentRule(
 }
 
 export function useReplenishmentRunJobs(organizationId: bigint) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<QueryRows>({
-    queryKey: ['replenishment-run-jobs', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/replenishment-run-jobs',
-        'Failed to fetch replenishment run jobs',
-      ),
-    staleTime: 30_000,
+    ...companyScopedListQueryOptions(
+      'replenishment-run-jobs',
+      organizationId,
+      'Failed to fetch replenishment run jobs',
+      companyId,
+    ),
+    enabled,
   });
 }
 

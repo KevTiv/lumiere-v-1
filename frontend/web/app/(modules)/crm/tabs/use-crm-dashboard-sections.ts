@@ -389,7 +389,7 @@ export function useCrmDashboardSections({
       opportunities: enrichedOpportunities,
       'opportunity-lines': opportunityLines.map((row) => ({
         ...row,
-        opportunityName: opportunityNames.get(String(row.opportunityId ?? row.opportunity_id ?? '')),
+        opportunityName: opportunityNames.get(String(row.opportunityId ?? '')),
       })),
       contacts: contacts.map((row) =>
         crmContactListRow(row, contactNamesForLists),
