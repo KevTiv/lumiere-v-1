@@ -29,6 +29,9 @@ import type { ReviewedPlanCardData } from "@/components/ai-chat/plans/reviewed-p
 import { accountingWorkspaceNavigation } from "@/lib/accounting-workspace-navigation"
 import { dashboardConfigs } from "@/lib/dashboard-config"
 import { OwnerControlLoop } from "../(modules)/overview/owner-control-loop"
+import { WorkflowExecutionTrace } from "../(modules)/workflows/workflow-execution-trace"
+import { makeStep, type Design } from "../(modules)/workflows/workflow-design"
+import { RunObservation } from "../(modules)/ai-harness/run-observation-panel"
 
 const ts = (iso: string) => ({
   microsSinceUnixEpoch: BigInt(Date.parse(`${iso}T00:00:00.000Z`)) * 1000n,
@@ -555,8 +558,123 @@ export function DashboardPreviewClient() {
                 {page === "workflows" ? (
                   <div className="space-y-(--section-gap)">
                     <DashboardHeader
-                      title="Workflows"
-                      description="Live multi-branch approvals and parallel execution traces"
+                      title="Workflows & AI Harness"
+                      description="Live execution traces, parallel timelines, and AI run observations"
+                    />
+                    <WorkflowExecutionTrace
+                      versionName="PO CapEx Approval v3"
+                      design={{
+                        layout: [],
+                        purchase_gate: null,
+                        sales_shortage: false,
+                        record_event: false,
+                        schedule: null,
+                        steps: [
+                          { ...makeStep("Condition", "po_check"), name: "Budget & 3-Way Match" },
+                          { ...makeStep("Approval", "parallel_review"), name: "Finance & Legal Sign-off", parallel_role_ids: [2, 3] },
+                        ],
+                      } satisfies Design}
+                      instance={{
+                        id: 819,
+                        organizationId: 1,
+                        companyId: 1,
+                        workflowVersionId: 3,
+                        revision: 3,
+                        state: { tag: "Active" },
+                        activeTokenCount: 2,
+                        startedAt: "2026-12-30T09:00:00Z",
+                      }}
+                      nodes={[
+                        { organizationId: 1, companyId: 1, workflowVersionId: 3, nodeKey: "po_check", name: "Budget & 3-Way Match" },
+                        { organizationId: 1, companyId: 1, workflowVersionId: 3, nodeKey: "parallel_review", name: "Finance & Legal Sign-off" },
+                      ]}
+                      edges={[]}
+                      events={[
+                        {
+                          organizationId: 1,
+                          companyId: 1,
+                          workflowVersionId: 3,
+                          instanceId: 819,
+                          priorRevision: 0,
+                          nextRevision: 1,
+                          priorNodeKey: "start",
+                          nextNodeKey: "po_check",
+                          commandKindTag: "Start",
+                          recordedAt: "2026-12-30T09:00:00Z",
+                        },
+                        {
+                          organizationId: 1,
+                          companyId: 1,
+                          workflowVersionId: 3,
+                          instanceId: 819,
+                          priorRevision: 1,
+                          nextRevision: 2,
+                          priorNodeKey: "po_check",
+                          nextNodeKey: "parallel_review",
+                          commandKindTag: "Branch",
+                          conditionResult: true,
+                          recordedAt: "2026-12-30T09:02:15Z",
+                        },
+                        {
+                          organizationId: 1,
+                          companyId: 1,
+                          workflowVersionId: 3,
+                          instanceId: 819,
+                          priorRevision: 2,
+                          nextRevision: 3,
+                          priorNodeKey: "parallel_review:role:0",
+                          nextNodeKey: "parallel_review:join",
+                          commandKindTag: "HumanDecision",
+                          recordedAt: "2026-12-30T09:06:40Z",
+                        },
+                      ]}
+                    />
+                    <RunObservation
+                      observation={{
+                        status: "success",
+                        data: {
+                          runId: 412,
+                          status: "Completed",
+                          stepCount: 3,
+                          tokensUsed: 4820,
+                          answerOutcome: { released: true, withholdReason: null, repairAttempts: 0 },
+                          contributionIds: [],
+                          claimIds: [],
+                          economics: null,
+                          transcript: [
+                            {
+                              id: 1,
+                              stepNo: 1,
+                              toolName: "query_account_moves",
+                              inputHash: "sha256:9a2f...c1",
+                              resultSummary: "Loaded 19 December vendor bills for company #1",
+                              outputRowCount: 19,
+                              durationMs: 420,
+                              error: false,
+                            },
+                            {
+                              id: 2,
+                              stepNo: 2,
+                              toolName: "verify_three_way_match",
+                              inputHash: "sha256:3d18...e4",
+                              resultSummary: "Matched 18 bills within CHF 0.00 tolerance · 1 variance flagged",
+                              outputRowCount: 1,
+                              durationMs: 1180,
+                              error: false,
+                            },
+                            {
+                              id: 3,
+                              stepNo: 3,
+                              toolName: "propose_reviewed_plan",
+                              inputHash: "sha256:7b40...92",
+                              resultSummary: "Prepared checkpointed posting plan #plan_01J9X48",
+                              outputRowCount: 1,
+                              durationMs: 640,
+                              error: false,
+                            },
+                          ],
+                        },
+                      }}
                     />
                     <WorkflowsPreview />
                   </div>
