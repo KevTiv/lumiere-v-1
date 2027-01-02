@@ -61,12 +61,10 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
             : "done"
     const groupSummary =
       state.status === "loading"
-        ? t("common.loading")
+        ? undefined
         : !isReady
-          ? t("purchasing.discrepancies.empty", { defaultValue: "Data unavailable" })
-          : items.length > 0
-            ? `${items.length} open`
-            : t("purchasing.discrepancies.empty", { defaultValue: "No verified discrepancies in this queue." })
+          ? undefined
+          : `${items.length} open`
 
     return (
       <ProcessGroup
@@ -76,7 +74,7 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
         summary={groupSummary}
         status={groupStatus}
         statusLabel={isReady && items.length > 0 ? String(items.length) : undefined}
-        defaultOpen={!isReady || items.length > 0}
+        collapsible={false}
         testId={`purchase-discrepancies-${kind}`}
       >
         {state.status === "loading" ? (
@@ -107,7 +105,7 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
                   detail={qtySummary}
                   status={isOverBilled ? "blocked" : "attention"}
                   statusLabel={isOverBilled ? "Over-billed" : "Partial"}
-                  defaultOpen
+                  collapsible={false}
                   actions={
                     <div className="flex flex-wrap items-center gap-2">
                       {item.lineHref ? (
