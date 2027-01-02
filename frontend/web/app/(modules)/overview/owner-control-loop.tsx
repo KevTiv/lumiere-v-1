@@ -225,7 +225,7 @@ export function OwnerControlLoop(props: OwnerControlLoopProps) {
       </ProcessGroup>
 
       {clearItems.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-(--panel-padding) py-2.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-(--panel-padding) py-2.5 text-xs text-muted-foreground">
           <span className="font-medium text-success">All clear</span>
           {clearItems.map((item) => (
             <span
@@ -238,6 +238,7 @@ export function OwnerControlLoop(props: OwnerControlLoopProps) {
                   defaultValue: item.title,
                 })}
               </span>
+              <span aria-hidden="true" className="text-muted-foreground/50">·</span>
               <Link
                 className="text-primary underline-offset-4 hover:underline"
                 href={item.href}

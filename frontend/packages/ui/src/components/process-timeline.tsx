@@ -95,11 +95,11 @@ export function ProcessTimeline({
       className={cn("min-w-0 space-y-3", className)}
     >
       <div className="overflow-x-auto">
-        <div className="min-w-[28rem] space-y-2.5">
+        <div className="min-w-[30rem] space-y-2.5">
           {/* Ruler */}
-          <div className="grid grid-cols-12 items-center gap-3 border-b border-divider pb-1.5 text-xs text-muted-foreground">
-            <div className="col-span-4 font-medium">{branchColumnLabel}</div>
-            <div className="col-span-8 flex items-center justify-between font-mono tabular-nums">
+          <div className="grid grid-cols-[minmax(11.5rem,14.5rem)_1fr] items-center gap-4 border-b border-divider pb-1.5 text-xs text-muted-foreground">
+            <div className="font-medium">{branchColumnLabel}</div>
+            <div className="flex items-center justify-between font-mono tabular-nums">
               {ticks.map((tick, index) => (
                 <span key={`${tick}-${index}`}>{tick}</span>
               ))}
@@ -113,10 +113,10 @@ export function ProcessTimeline({
                 key={row.id}
                 data-slot="process-timeline-row"
                 data-testid={row.testId}
-                className="grid grid-cols-12 items-center gap-3"
+                className="grid grid-cols-[minmax(11.5rem,14.5rem)_1fr] items-center gap-4"
               >
-                <div className="col-span-4 min-w-0">
-                  <div className="flex items-center justify-between gap-1.5">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-xs font-medium text-foreground">
                       {row.title}
                     </span>
@@ -124,7 +124,6 @@ export function ProcessTimeline({
                       <ProcessStatusBadge
                         status={row.status}
                         label={row.statusLabel}
-                        className="scale-95 origin-right"
                       />
                     )}
                   </div>
@@ -134,7 +133,7 @@ export function ProcessTimeline({
                 </div>
 
                 <div
-                  className="relative col-span-8 h-6 overflow-hidden rounded-md bg-muted/50"
+                  className="relative h-6 overflow-hidden rounded-md bg-muted/50"
                   role="group"
                   aria-label={
                     typeof row.title === "string"

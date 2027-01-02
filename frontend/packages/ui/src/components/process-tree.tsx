@@ -121,7 +121,7 @@ export function ProcessCard({ className, testId, ...props }: ProcessCardProps) {
       data-slot="process-card"
       data-testid={testId}
       className={cn(
-        "ui-surface min-w-0 overflow-hidden rounded-(--panel-radius) border border-border bg-card text-card-foreground divide-y divide-divider",
+        "ui-surface ui-process-card min-w-0 overflow-hidden rounded-(--panel-radius) border border-border bg-card text-card-foreground divide-y divide-divider",
         className,
       )}
       {...props}
@@ -325,7 +325,7 @@ export function ProcessGroup({
 
   return (
     <div data-slot="process-group" data-testid={testId} className={cn("min-w-0", className)}>
-      <div className="flex min-w-0 items-center justify-between gap-2 px-(--panel-padding) py-(--item-padding)">
+      <div className="flex min-w-0 items-center justify-between gap-3 px-(--panel-padding) py-3">
         {isCollapsible && hasBody ? (
           <button
             type="button"
@@ -333,20 +333,20 @@ export function ProcessGroup({
             aria-expanded={open}
             aria-controls={contentId}
             onClick={() => setOpen(!open)}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start transition-colors hover:bg-muted/45 -mx-1.5 -my-1 px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-start transition-colors hover:bg-muted/45 -mx-1.5 -my-1 px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {leadingBadge}
             {labelBlock}
           </button>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {leadingBadge}
             {labelBlock}
           </div>
         )}
 
         {(status || actions) && (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {status && <ProcessStatusBadge status={status} label={statusLabel} />}
             {actions}
           </div>
@@ -357,7 +357,7 @@ export function ProcessGroup({
         <div
           id={contentId}
           data-slot="process-group-body"
-          className={cn("px-(--panel-padding) pb-(--panel-padding) pt-0.5", bodyClassName)}
+          className={cn("px-(--panel-padding) pb-(--panel-padding) pt-0", bodyClassName)}
         >
           {children}
         </div>
@@ -401,20 +401,26 @@ export function ProcessBranch({
     <div
       data-slot="process-branch"
       data-testid={testId}
-      className={cn("min-w-0 ps-2 sm:ps-5", className)}
+      className={cn("min-w-0 ps-0 @min-[28rem]/process-card:ps-[2.125rem]", className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 py-1.5">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
           <span
             aria-hidden="true"
-            className="inline-flex shrink-0 items-center text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5"
+            className="mt-0.5 inline-flex shrink-0 items-center text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5"
           >
             {icon ?? <GitBranch />}
           </span>
-          <span className="text-sm font-medium text-foreground break-words">{title}</span>
-          {summary != null && summary !== "" && (
-            <span className="text-xs text-muted-foreground break-words">{summary}</span>
-          )}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <span className="text-sm font-medium leading-snug text-foreground break-words">
+              {title}
+            </span>
+            {summary != null && summary !== "" && (
+              <span className="text-xs leading-snug text-muted-foreground break-words">
+                {summary}
+              </span>
+            )}
+          </div>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
       </div>
@@ -492,7 +498,7 @@ export function ProcessStep({
         <span
           aria-hidden="true"
           className={cn(
-            "inline-flex size-5 shrink-0 items-center justify-center rounded-md [&_svg:not([class*='size-'])]:size-3.5",
+            "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md [&_svg:not([class*='size-'])]:size-3.5",
             TONE_SURFACE_CLASS[iconTone],
           )}
         >
@@ -500,21 +506,21 @@ export function ProcessStep({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-start">
-        <span className="text-sm font-medium text-foreground break-words">{title}</span>
+        <span className="text-sm font-medium leading-snug text-foreground break-words">{title}</span>
         {detail != null && detail !== "" && (
-          <span className="text-xs text-muted-foreground break-words">{detail}</span>
+          <span className="text-xs leading-snug text-muted-foreground break-words">{detail}</span>
         )}
       </span>
     </>
   )
 
   const rowShellClass = cn(
-    "flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 transition-colors",
+    "flex min-w-0 items-start justify-between gap-3 rounded-md px-2 py-1.5 transition-colors",
     (active || (hasDrawer && open)) && "bg-primary/6",
   )
 
   const triggerClass =
-    "flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-start transition-colors hover:bg-muted/45 -mx-1.5 -my-1 px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    "flex min-w-0 flex-1 items-start gap-2.5 rounded-md text-start transition-colors hover:bg-muted/45 -mx-1.5 -my-1 px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 
   let primaryNode: React.ReactNode
   if (hasDrawer) {
@@ -562,7 +568,7 @@ export function ProcessStep({
     primaryNode = (
       <div
         aria-current={active ? "step" : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2.5"
+        className="flex min-w-0 flex-1 items-start gap-2.5"
       >
         {mainContent}
       </div>
@@ -578,9 +584,16 @@ export function ProcessStep({
     >
       <div className={rowShellClass}>
         {primaryNode}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="mt-0.5 flex shrink-0 items-center gap-2.5">
           {actions}
-          <ProcessStatusBadge status={status} label={statusLabel} />
+          <span
+            className={cn(
+              "inline-flex justify-end",
+              actions && "@min-[28rem]/process-card:min-w-[4.75rem]",
+            )}
+          >
+            <ProcessStatusBadge status={status} label={statusLabel} />
+          </span>
         </div>
       </div>
 

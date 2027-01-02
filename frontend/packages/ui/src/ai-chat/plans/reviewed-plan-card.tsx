@@ -205,15 +205,25 @@ export function ReviewedPlanCard({
             {plan.steps.map((step) => {
               const isActive = vm.activeStep?.stepId === step.stepId
               const visual = stepKindVisual(step.kind)
-              const inlineDetail = [
+              const detailParts = [
                 step.affectedRecordCount === 1
                   ? "1 record"
                   : `${step.affectedRecordCount} records`,
                 step.monetaryLabel,
                 step.stockLabel,
-              ]
-                .filter(Boolean)
-                .join(" · ")
+              ].filter((part): part is string => Boolean(part))
+              const inlineDetail =
+                detailParts.length > 0 ? (
+                  <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    {detailParts.map((part, idx) => (
+                      <span key={`${step.stepId}-meta-${idx}`} className="whitespace-nowrap">
+                        {idx > 0 ? `· ${part}` : part}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  step.description
+                )
               const shouldAutoOpen = isActive || Boolean(step.budgetWarning)
               const isOpen = stepOpenOverrides[step.stepId] ?? shouldAutoOpen
 

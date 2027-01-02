@@ -613,7 +613,7 @@ export function PeriodCloseChecklist({
   )
 
   return (
-    <div className="space-y-(--group-gap) p-1" data-testid="period-close-checklist">
+    <div className="space-y-(--section-gap)" data-testid="period-close-checklist">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">{t("accounting.periodClose.title")}</h2>

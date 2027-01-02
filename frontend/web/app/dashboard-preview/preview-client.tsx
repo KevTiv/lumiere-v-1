@@ -527,14 +527,14 @@ export function DashboardPreviewClient() {
             }
           >
             <div
-              className="grid gap-6 lg:grid-cols-12 items-start"
+              className="grid gap-(--section-gap) lg:grid-cols-12 items-start"
               data-testid="process-tree-preview-gallery"
             >
-              <div className={assistantOpen ? "lg:col-span-8 min-w-0 space-y-6" : "lg:col-span-12 min-w-0 space-y-6"}>
+              <div className={assistantOpen ? "lg:col-span-8 min-w-0 space-y-(--section-gap)" : "lg:col-span-12 min-w-0 space-y-(--section-gap)"}>
                 {page === "accounting" ? <AccountingModuleSurface /> : null}
 
                 {page === "overview" ? (
-                  <div className="space-y-6">
+                  <div className="space-y-(--section-gap)">
                     <DashboardHeader
                       title="Overview"
                       description="Company health, open finance work, and live operational queues"
@@ -553,7 +553,7 @@ export function DashboardPreviewClient() {
                 ) : null}
 
                 {page === "workflows" ? (
-                  <div className="space-y-6">
+                  <div className="space-y-(--section-gap)">
                     <DashboardHeader
                       title="Workflows"
                       description="Live multi-branch approvals and parallel execution traces"
@@ -566,7 +566,7 @@ export function DashboardPreviewClient() {
               {assistantOpen ? (
                 <aside
                   aria-label="AI Assistant Reviewed Plan"
-                  className="lg:col-span-4 min-w-0 space-y-3 rounded-(--panel-radius) border border-border bg-card/50 p-4"
+                  className="lg:col-span-4 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto min-w-0 space-y-3 rounded-(--panel-radius) border border-border bg-card/50 p-(--panel-padding)"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
