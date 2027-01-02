@@ -59,7 +59,6 @@ import type {
 import {
   invalidateStdbQueryResources,
   useCompanyScopedTypedQuery,
-  useTypedStdbQuery,
 } from "../stdb"
 import { stdbInvalidationFor } from "@lumiere/contracts/stdb-reducer-invalidation"
 
@@ -108,14 +107,32 @@ export function useAccountFiscalYears(
   organizationId: bigint,
   options?: { staleTime?: number; enabled?: boolean; initialData?: AccountFiscalYear[] },
 ) {
-  return useTypedStdbQuery("fiscal-years", organizationId, options)
+  return useCompanyScopedTypedQuery<AccountFiscalYear>(
+    "fiscal-years",
+    organizationId,
+    (companyId) =>
+      fetchQueryList(
+        `/api/query/fiscal-years?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch fiscal years",
+      ),
+    { staleTime: options?.staleTime, enabled: options?.enabled },
+  )
 }
 
 export function useAccountPeriods(
   organizationId: bigint,
   options?: { staleTime?: number; enabled?: boolean; initialData?: AccountPeriod[] },
 ) {
-  return useTypedStdbQuery("account-periods", organizationId, options)
+  return useCompanyScopedTypedQuery<AccountPeriod>(
+    "account-periods",
+    organizationId,
+    (companyId) =>
+      fetchQueryList(
+        `/api/query/account-periods?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch account periods",
+      ),
+    { staleTime: options?.staleTime, enabled: options?.enabled },
+  )
 }
 
 export function useCreateFiscalYear(organizationId: number, companyId: bigint) {

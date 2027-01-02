@@ -426,7 +426,7 @@ function ProjectsClientLoaded({
     ? undefined
     : initialContactsState?.status === "denied"
       ? "Access denied"
-      : contactsQuery.status === "error" || initialContactsState?.status === "unavailable"
+      : contactsQuery.status === "error"
         ? "Unavailable"
         : "Loading"
   const taskAssignees = useTaskAssignees(orgId, operatingCompanyId, undefined, canAssignTask && lifecycleModal.type === "assignUsers", { actorIdentity: session.identity ?? "", authorizationKey: taskAuthorizationKey })

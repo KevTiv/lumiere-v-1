@@ -129,13 +129,13 @@ export function useSalesData({
   const pricelistItems = pricelistItemsRead.rows;
   const deliveriesRead = moduleCollection(usePickingBatches(orgId, props.initialDeliveries));
   const deliveries = deliveriesRead.rows;
-  const deliveryCarriersRead = moduleCollection(useDeliveryCarriers(orgId, props.initialDeliveryCarriers));
+  const deliveryCarriersRead = moduleCollection(useDeliveryCarriers(operatingCompanyId));
   const deliveryCarriers = deliveryCarriersRead.rows;
-  const deliveryPriceRulesRead = moduleCollection(useDeliveryPriceRules(orgId, props.initialDeliveryPriceRules));
+  const deliveryPriceRulesRead = moduleCollection(useDeliveryPriceRules(operatingCompanyId));
   const deliveryPriceRules = deliveryPriceRulesRead.rows;
-  const shippingMethodsRead = moduleCollection(useShippingMethods(orgId, props.initialShippingMethods));
+  const shippingMethodsRead = moduleCollection(useShippingMethods(operatingCompanyId));
   const shippingMethods = shippingMethodsRead.rows;
-  const posPaymentMethodsRead = moduleCollection(usePosPaymentMethods(operatingCompanyId, props.initialPosPaymentMethods));
+  const posPaymentMethodsRead = moduleCollection(usePosPaymentMethods(operatingCompanyId));
   const posPaymentMethods = posPaymentMethodsRead.rows;
   const loyaltyProgramsRead = moduleCollection(usePosLoyaltyPrograms(orgId, props.initialLoyaltyPrograms));
   const loyaltyPrograms = loyaltyProgramsRead.rows;
@@ -168,7 +168,9 @@ export function useSalesData({
   const partnerCreditHolds = partnerCreditHoldsRead.rows;
   const currenciesQuery = useCurrencies();
   const { data: currencies = [] } = currenciesQuery;
-  const stockPickingsRead = moduleCollection(useStockPickings(orgId, props.initialStockPickings));
+  const stockPickingsRead = moduleCollection(
+    useStockPickings(orgId, undefined, true, operatingCompanyId > 0n ? operatingCompanyId : undefined),
+  );
   const stockPickings = stockPickingsRead.rows;
   const { data: stockMoves = [] } = useStockMoves(orgId);
   const returnOrdersRead = moduleCollection(useReturnOrders(orgId, props.initialReturnOrders));

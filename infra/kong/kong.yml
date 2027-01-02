@@ -132,8 +132,8 @@ services:
     plugins:
       - name: rate-limiting
         config:
-          minute: 240
-          hour: 3000
+          minute: 1200
+          hour: 24000
           limit_by: ip
           fault_tolerant: false
           policy: cluster
@@ -149,8 +149,8 @@ services:
     plugins:
       - name: rate-limiting
         config:
-          minute: 240
-          hour: 3000
+          minute: 1200
+          hour: 24000
           limit_by: ip
           fault_tolerant: false
           policy: cluster

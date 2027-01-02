@@ -191,14 +191,24 @@ export const stockPickingsQueryOptions = (organizationId: bigint, companyId?: bi
 
 export function useStockPickings(
   organizationId: bigint,
-  initialData?: StockPicking[],
+  _initialData?: StockPicking[],
   enabled = true,
-  companyId?: bigint,
+  selectedCompanyId?: bigint,
 ) {
+  const { activeCompanyId, activeCompanyReady } = useErpSession()
+  const companyId = selectedCompanyId ?? (
+    activeCompanyReady && activeCompanyId != null ? BigInt(activeCompanyId) : undefined
+  )
+  const options = stockPickingsQueryOptions(organizationId, companyId)
   return useQuery<StockPicking[]>({
-    enabled,
-    ...stockPickingsQueryOptions(organizationId, companyId),
-    initialData: inventoryInitialData(initialData, companyId),
+    ...options,
+    queryFn: () => {
+      if (companyId == null || companyId <= 0n) {
+        throw new Error('An active company is required to query stock pickings')
+      }
+      return options.queryFn()
+    },
+    enabled: enabled && organizationId > 0n && companyId != null && companyId > 0n,
   });
 }
 
