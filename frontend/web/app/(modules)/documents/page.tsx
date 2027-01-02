@@ -8,11 +8,8 @@ export const metadata: Metadata = {
 }
 
 const SSR_RESOURCES = [
-  "documents",
-  "document-versions",
   "knowledge-articles",
   "knowledge-categories",
-  "document-folders",
   "ai-document-processing-jobs",
   "ai-insights",
 ] as const
@@ -24,21 +21,16 @@ export default async function DocumentsPage() {
   }
 
   const [
-    documents,
-    _documentVersions,
     articles,
     categories,
-    folders,
     processingJobs,
     insights,
   ] = await serverPrefetchQueryLists(session, SSR_RESOURCES)
 
   return (
     <DocumentsClient
-      initialDocuments={documents}
       initialArticles={articles}
       initialCategories={categories}
-      initialFolders={folders}
       initialProcessingJobs={processingJobs}
       initialAiInsights={insights}
       organizationId={session.organizationId}

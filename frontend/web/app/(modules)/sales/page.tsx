@@ -14,14 +14,9 @@ const SSR_RESOURCES = [
   "pricelists",
   "pricelist-items",
   "picking-batches",
-  "delivery-carriers",
-  "delivery-price-rules",
-  "shipping-methods",
-  "pos-payment-methods",
   "pos-loyalty-programs",
   "pos-loyalty-cards",
   "contacts",
-  "stock-pickings",
   "return-orders",
   "return-order-lines",
 ] as const
@@ -38,14 +33,9 @@ export default async function SalesPage() {
     pricelists,
     pricelistItems,
     deliveries,
-    deliveryCarriers,
-    deliveryPriceRules,
-    shippingMethods,
-    posPaymentMethods,
     loyaltyPrograms,
     loyaltyCards,
     contacts,
-    stockPickings,
     returnOrders,
     returnOrderLines,
   ] = await serverPrefetchQueryLists(session, SSR_RESOURCES)
@@ -59,14 +49,9 @@ export default async function SalesPage() {
         initialPricelists={pricelists}
         initialPricelistItems={pricelistItems}
         initialDeliveries={deliveries}
-        initialDeliveryCarriers={deliveryCarriers}
-        initialDeliveryPriceRules={deliveryPriceRules}
-        initialShippingMethods={shippingMethods}
-        initialPosPaymentMethods={posPaymentMethods}
         initialLoyaltyPrograms={loyaltyPrograms}
         initialLoyaltyCards={loyaltyCards}
         initialContacts={contacts}
-        initialStockPickings={stockPickings}
         initialReturnOrders={returnOrders}
         initialReturnOrderLines={returnOrderLines}
         organizationId={session.organizationId}

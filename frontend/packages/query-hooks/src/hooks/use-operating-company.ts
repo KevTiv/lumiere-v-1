@@ -16,16 +16,15 @@ export function useOperatingCompanyId(organizationId?: number | null): number | 
   const orgReady = orgId > 0
   const companiesQuery = useCompanies(orgId, orgReady)
 
-  return useMemo(
-    () =>
-      resolveActiveErpCompanyId({
-        activeCompanyId: activeCompanyReady ? activeCompanyId : null,
-        organizationId: orgId,
-        sessionCompanyIds: companyIds,
-        companyRows: companiesQuery.data ?? [],
-      }),
-    [activeCompanyId, activeCompanyReady, companiesQuery.data, companyIds, orgId],
-  )
+  return useMemo(() => {
+    if (!activeCompanyReady) return null
+    return resolveActiveErpCompanyId({
+      activeCompanyId,
+      organizationId: orgId,
+      sessionCompanyIds: companyIds,
+      companyRows: companiesQuery.data ?? [],
+    })
+  }, [activeCompanyId, activeCompanyReady, companiesQuery.data, companyIds, orgId])
 }
 
 /** @deprecated Use {@link useOperatingCompanyId}. Kept for existing module clients. */
