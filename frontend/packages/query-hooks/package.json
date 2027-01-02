@@ -22,7 +22,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/assistant-actions.test.ts src/hooks/*.test.ts"
+    "test": "node --import tsx --test src/assistant-actions.test.ts src/company-query.test.ts src/hooks/*.test.ts"
   },
   "dependencies": {
     "@lumiere/api-client": "workspace:*",

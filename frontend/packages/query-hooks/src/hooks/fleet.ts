@@ -12,6 +12,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { apiFetch, fetchQueryList, rqBigIntKey, type QueryRows } from "../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../company-query"
 import { dispatchNamedOperation } from "../operation-dispatch"
 import { accountMoveState, fleetInspectionOutcome } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
@@ -29,37 +30,51 @@ import {
 
 export function useFleetVehicles(
   organizationId: bigint,
-  initialData?: FleetVehicle[],
+  _initialData?: FleetVehicle[],
 ) {
-  return useQuery({
-    queryKey: ["fleet-vehicles", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/fleet-vehicles", "Failed to fetch fleet vehicles"),
-    staleTime: 30_000,
-    initialData,
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
+  return useQuery<FleetVehicle[]>({
+    ...companyScopedListQueryOptions(
+      "fleet-vehicles",
+      organizationId,
+      "Failed to fetch fleet vehicles",
+      companyId,
+    ),
+    enabled,
   })
 }
 
 const fleetHistoryPath = (resource: string) => `/api/query/${resource}`
 
-function useFleetHistory(
-  resource: "fleet-service-types" | "fleet-service-records" | "fleet-inspections",
+function useFleetCompanyHistory(
+  resource: "fleet-service-records" | "fleet-inspections",
   organizationId: bigint,
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QueryRows>({
-    queryKey: [resource, rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList(fleetHistoryPath(resource), `Failed to fetch ${resource}`),
-    staleTime: 30_000,
+    ...companyScopedListQueryOptions(
+      resource,
+      organizationId,
+      `Failed to fetch ${resource}`,
+      companyId,
+    ),
+    enabled,
   })
 }
 
 export const useFleetServiceTypes = (organizationId: bigint) =>
-  useFleetHistory("fleet-service-types", organizationId)
+  useQuery<QueryRows>({
+    queryKey: ["fleet-service-types", rqBigIntKey(organizationId)],
+    queryFn: () =>
+      fetchQueryList(fleetHistoryPath("fleet-service-types"), "Failed to fetch fleet-service-types"),
+    staleTime: 30_000,
+  })
 
 export const useFleetServiceRecords = (organizationId: bigint) =>
-  useFleetHistory("fleet-service-records", organizationId)
+  useFleetCompanyHistory("fleet-service-records", organizationId)
 
 export const useFleetInspections = (organizationId: bigint) =>
-  useFleetHistory("fleet-inspections", organizationId)
+  useFleetCompanyHistory("fleet-inspections", organizationId)
 
 // ── Query invalidation helper ───────────────────────────────────────────────
 

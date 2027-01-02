@@ -13,6 +13,12 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch, fetchQueryList, type QueryRow, type QueryRows, rqBigIntKey } from "../http"
+import {
+  companyScopedQueryKey,
+  companyScopedQueryPath,
+  fetchCompanyScopedQueryList,
+  useActiveCompanyScope,
+} from "../company-query"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseRecordId, scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import type {
@@ -51,14 +57,16 @@ import {
 
 export function useDocuments(
   organizationId: bigint,
-  initialData?: Document[],
+  _initialData?: Document[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<Document[]>({
-    queryKey: ['documents', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/documents', 'Failed to fetch documents'),
+    queryKey: companyScopedQueryKey('documents', organizationId, companyId),
+    queryFn: () =>
+      fetchCompanyScopedQueryList('documents', companyId, 'Failed to fetch documents'),
     ...documentReadRefresh,
     staleTime: 30_000,
-    initialData,
+    enabled,
   })
 }
 
@@ -104,14 +112,20 @@ export function useKnowledgeCategories(
 
 export function useDocumentFolders(
   organizationId: bigint,
-  initialData?: DocumentFolder[],
+  _initialData?: DocumentFolder[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<DocumentFolder[]>({
-    queryKey: ['document-folders', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/document-folders', 'Failed to fetch document folders'),
+    queryKey: companyScopedQueryKey('document-folders', organizationId, companyId),
+    queryFn: () =>
+      fetchCompanyScopedQueryList(
+        'document-folders',
+        companyId,
+        'Failed to fetch document folders',
+      ),
     ...documentReadRefresh,
     staleTime: 30_000,
-    initialData,
+    enabled,
   })
 }
 
@@ -141,14 +155,18 @@ export function useAiInsightsForOrg(organizationId: bigint, initialData?: AiInsi
   })
 }
 
-export function useDocumentVersions(organizationId: bigint, initialData?: QueryRows) {
+export function useDocumentVersions(organizationId: bigint, _initialData?: QueryRows) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QueryRows>({
-    queryKey: ['document-versions', rqBigIntKey(organizationId)],
+    queryKey: companyScopedQueryKey('document-versions', organizationId, companyId),
     queryFn: () =>
-      fetchQueryList('/api/query/document-versions', 'Failed to fetch document versions'),
+      fetchQueryList(
+        companyScopedQueryPath('document-versions', companyId),
+        'Failed to fetch document versions',
+      ),
     ...documentReadRefresh,
     staleTime: 30_000,
-    initialData,
+    enabled,
   })
 }
 
@@ -196,33 +214,49 @@ export function useDocumentLegalHolds(...scope: Parameters<typeof documentLegalH
   return useQuery(documentLegalHoldQueryOptions(...scope))
 }
 
-export function useDocumentSignatureRequests(organizationId: bigint, initialData?: QueryRows) {
+export function useDocumentSignatureRequests(organizationId: bigint, _initialData?: QueryRows) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QueryRows>({
-    queryKey: ['document-signature-requests', rqBigIntKey(organizationId)],
+    queryKey: companyScopedQueryKey('document-signature-requests', organizationId, companyId),
     queryFn: () =>
-      fetchQueryList('/api/query/document-signature-requests', 'Failed to fetch document signature requests'),
+      fetchQueryList(
+        companyScopedQueryPath('document-signature-requests', companyId),
+        'Failed to fetch document signature requests',
+      ),
     staleTime: 30_000,
-    initialData,
+    enabled,
   })
 }
 
-export function useDocumentExternalRefs(organizationId: bigint, initialData?: QueryRows) {
+export function useDocumentExternalRefs(organizationId: bigint, _initialData?: QueryRows) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QueryRows>({
-    queryKey: ['document-external-refs', rqBigIntKey(organizationId)],
+    queryKey: companyScopedQueryKey('document-external-refs', organizationId, companyId),
     queryFn: () =>
-      fetchQueryList('/api/query/document-external-refs', 'Failed to fetch document external references'),
+      fetchQueryList(
+        companyScopedQueryPath('document-external-refs', companyId),
+        'Failed to fetch document external references',
+      ),
     staleTime: 30_000,
-    initialData,
+    enabled,
   })
 }
 
 export function useDeletedDocuments(organizationId: bigint, enabled: boolean, scopeKey: string) {
+  const { companyId, enabled: companyEnabled } = useActiveCompanyScope(organizationId)
+  const queryEnabled = enabled && companyEnabled
   return useQuery<QueryRows>({
-    enabled,
-    queryKey: ['documents-deleted', rqBigIntKey(organizationId), enabled ? scopeKey : null],
+    enabled: queryEnabled,
+    queryKey: [
+      ...companyScopedQueryKey('documents-deleted', organizationId, companyId),
+      queryEnabled ? scopeKey : null,
+    ],
     gcTime: 0,
     queryFn: () =>
-      fetchQueryList('/api/query/documents-deleted', 'Failed to fetch deleted documents'),
+      fetchQueryList(
+        companyScopedQueryPath('documents-deleted', companyId),
+        'Failed to fetch deleted documents',
+      ),
     ...documentReadRefresh,
     staleTime: 0,
   })

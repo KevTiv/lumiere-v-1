@@ -18,6 +18,7 @@ import type {
   StockPickingBatch,
 } from "@lumiere/stdb/types"
 import { coalesceQueryInitialData, fetchQueryList, rqBigIntKey, type QueryRows } from "../../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../../company-query"
 
 export const saleOrdersQueryOptions = (organizationId: bigint) => ({
   queryKey: ["sale-orders", rqBigIntKey(organizationId)] as const,
@@ -79,13 +80,17 @@ export function usePricelistItems(
 
 export function usePickingBatches(
   organizationId: bigint,
-  initialData?: StockPickingBatch[],
+  _initialData?: StockPickingBatch[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<StockPickingBatch[]>({
-    queryKey: ["picking-batches", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/picking-batches", "Failed to fetch picking batches"),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...companyScopedListQueryOptions(
+      "picking-batches",
+      organizationId,
+      "Failed to fetch picking batches",
+      companyId,
+    ),
+    enabled,
   })
 }
 

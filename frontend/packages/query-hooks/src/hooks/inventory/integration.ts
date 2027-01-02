@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../../company-query"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 
@@ -167,17 +168,18 @@ export function useRecordInventoryIntegrationResult(
 
 export function useWarehouseSyncIntentsPending(
   organizationId: bigint,
-  initialData?: WarehouseSyncIntent[],
+  _initialData?: WarehouseSyncIntent[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<WarehouseSyncIntent[]>({
-    queryKey: ['warehouse-sync-intents-pending', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/warehouse-sync-intents-pending',
-        'Failed to fetch pending warehouse sync intents',
-      ),
-    staleTime: 15_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...companyScopedListQueryOptions(
+      'warehouse-sync-intents-pending',
+      organizationId,
+      'Failed to fetch pending warehouse sync intents',
+      companyId,
+      { staleTime: 15_000 },
+    ),
+    enabled,
   });
 }
 

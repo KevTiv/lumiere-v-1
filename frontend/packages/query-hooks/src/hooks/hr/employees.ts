@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { invalidateCapacity } from "../capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
+import { companyScopedListQueryOptions, useActiveCompanyScope } from "../../company-query"
 import type {
   CreateDepartmentParams,
   CreateEmployeeParams,
@@ -169,14 +170,18 @@ export function useWorkSchedules(
 
 export function useLaborCostSnapshots(
   organizationId: bigint,
-  initialData?: QueryRows,
+  _initialData?: QueryRows,
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId)
   return useQuery<QueryRows>({
-    queryKey: ['hr-labor-cost-snapshots', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/labor-cost-snapshots', 'Failed to fetch labor cost snapshots'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions(
+      'labor-cost-snapshots',
+      organizationId,
+      'Failed to fetch labor cost snapshots',
+      companyId,
+      { keyPrefix: 'hr-labor-cost-snapshots' },
+    ),
+    enabled,
   })
 }
 

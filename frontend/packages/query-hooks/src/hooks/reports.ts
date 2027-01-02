@@ -17,6 +17,11 @@ import { useRef } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../http"
+import {
+  companyScopedQueryPath,
+  fetchCompanyScopedQueryList,
+  useActiveCompanyScope,
+} from "../company-query"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import type {
   AnalyticsMetric,
@@ -127,41 +132,66 @@ export function useAnalyticsMetrics(
 
 export function useSavedReports(
   organizationId: bigint,
-  initialData?: QueryRows,
+  _initialData?: QueryRows,
   options?: { companyId?: bigint; enabled?: boolean },
 ) {
-  const companyId = options?.companyId?.toString()
-  const scope = companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""
+  const activeScope = useActiveCompanyScope(organizationId)
+  const resolvedCompanyId =
+    options?.companyId != null && options.companyId > 0n
+      ? options.companyId
+      : activeScope.companyId
+  const companyId = resolvedCompanyId != null ? String(resolvedCompanyId) : null
+  const enabled =
+    (options?.enabled ?? true) &&
+    (options?.companyId != null && options.companyId > 0n
+      ? organizationId > 0n
+      : activeScope.enabled)
   return useQuery<QueryRows>({
-    queryKey: ['saved-reports', rqBigIntKey(organizationId), companyId],
-    enabled: options?.enabled,
-    queryFn: () => fetchQueryList(`/api/query/saved-reports${scope}`, 'Failed to fetch saved reports'),
+    queryKey:
+      companyId != null
+        ? ['saved-reports', rqBigIntKey(organizationId), 'company', companyId]
+        : ['saved-reports', rqBigIntKey(organizationId)],
+    enabled,
+    queryFn: () =>
+      fetchQueryList(
+        companyScopedQueryPath('saved-reports', resolvedCompanyId),
+        'Failed to fetch saved reports',
+      ),
     staleTime: 30_000,
-    initialData,
   })
 }
 
-export function useDashboards(organizationId: bigint, initialData?: Dashboard[]) {
+export function useDashboards(organizationId: bigint, _initialData?: Dashboard[]) {
   const { identity } = useErpSession()
-  const initialActor = useRef(identity)
+  const { companyId, enabled: companyEnabled } = useActiveCompanyScope(organizationId)
   return useQuery<Dashboard[]>({
-    queryKey: ['dashboards', rqBigIntKey(organizationId), identity ?? null],
-    enabled: Boolean(identity && organizationId > 0n),
-    queryFn: () => fetchQueryList('/api/query/dashboards', 'Failed to fetch dashboards'),
+    queryKey:
+      companyId != null
+        ? ['dashboards', rqBigIntKey(organizationId), identity ?? null, 'company', String(companyId)]
+        : ['dashboards', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && companyEnabled),
+    queryFn: () =>
+      fetchCompanyScopedQueryList('dashboards', companyId, 'Failed to fetch dashboards'),
     staleTime: 30_000,
-    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 
-export function useDashboardWidgets(organizationId: bigint, initialData?: DashboardWidget[]) {
+export function useDashboardWidgets(organizationId: bigint, _initialData?: DashboardWidget[]) {
   const { identity } = useErpSession()
-  const initialActor = useRef(identity)
+  const { companyId, enabled: companyEnabled } = useActiveCompanyScope(organizationId)
   return useQuery<DashboardWidget[]>({
-    queryKey: ['dashboard-widgets', rqBigIntKey(organizationId), identity ?? null],
-    enabled: Boolean(identity && organizationId > 0n),
-    queryFn: () => fetchQueryList('/api/query/dashboard-widgets', 'Failed to fetch dashboard widgets'),
+    queryKey:
+      companyId != null
+        ? ['dashboard-widgets', rqBigIntKey(organizationId), identity ?? null, 'company', String(companyId)]
+        : ['dashboard-widgets', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && companyEnabled),
+    queryFn: () =>
+      fetchCompanyScopedQueryList(
+        'dashboard-widgets',
+        companyId,
+        'Failed to fetch dashboard widgets',
+      ),
     staleTime: 30_000,
-    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 

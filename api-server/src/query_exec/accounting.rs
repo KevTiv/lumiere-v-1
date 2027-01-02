@@ -227,26 +227,36 @@ pub(super) async fn read_accounting_child_rows(
     Ok(rows)
 }
 
-pub(super) async fn read_fiscal_years(
-    client: &StdbClient,
-    resource: &str,
-    organization_id: u64,
-    fa: Option<&FieldAccessContext>,
-) -> Result<Vec<Value>, ApiError> {
-    let company_ids = company_ids_for_organization(client, organization_id, fa).await?;
-    if company_ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let reg = registry_get(resource)
-        .ok_or_else(|| ApiError::NotFound(format!("unknown resource: {resource}")))?;
-    let mut out: Vec<Value> = Vec::new();
-    for cid in company_ids {
-        let sql = select_company_scoped_sql(resource, &reg.table, cid, fa, "", "")
-            .map_err(ApiError::Internal)?;
-        let rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-        out.extend(rows);
-    }
-    out.sort_by(|a, b| {
+fn required_accounting_company_id(accounting_company_id: Option<u64>) -> Result<u64, ApiError> {
+    accounting_company_id
+        .filter(|id| *id > 0)
+        .ok_or_else(|| ApiError::Internal("accounting company scope not resolved".into()))
+}
+
+fn filter_account_asset_rows(company_id: u64, rows: &mut Vec<Value>) {
+    rows.retain(|row| row_company_matches(row, company_id, false));
+}
+
+fn asset_ids_for_company(asset_rows: &[Value], company_id: u64) -> HashSet<u64> {
+    asset_rows
+        .iter()
+        .filter(|row| row_company_matches(row, company_id, false))
+        .filter_map(|row| row_u64(row, "id", "id").ok().flatten())
+        .filter(|id| *id > 0)
+        .collect()
+}
+
+fn filter_depreciation_line_rows(asset_ids: &HashSet<u64>, rows: &mut Vec<Value>) {
+    rows.retain(|row| {
+        row_u64(row, "assetId", "asset_id")
+            .ok()
+            .flatten()
+            .is_some_and(|id| asset_ids.contains(&id))
+    });
+}
+
+fn sort_fiscal_year_rows(rows: &mut [Value]) {
+    rows.sort_by(|a, b| {
         let da = a
             .get("dateFrom")
             .and_then(|v| v.as_f64())
@@ -267,7 +277,22 @@ pub(super) async fn read_fiscal_years(
             .unwrap_or(0.0);
         db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
     });
-    return Ok(out);
+}
+
+pub(super) async fn read_fiscal_years(
+    client: &StdbClient,
+    resource: &str,
+    accounting_company_id: Option<u64>,
+    fa: Option<&FieldAccessContext>,
+) -> Result<Vec<Value>, ApiError> {
+    let company_id = required_accounting_company_id(accounting_company_id)?;
+    let reg = registry_get(resource)
+        .ok_or_else(|| ApiError::NotFound(format!("unknown resource: {resource}")))?;
+    let sql = select_company_scoped_sql(resource, &reg.table, company_id, fa, "", "")
+        .map_err(ApiError::Internal)?;
+    let mut out = client.query_sql(&sql).await.map_err(ApiError::internal)?;
+    sort_fiscal_year_rows(&mut out);
+    Ok(out)
 }
 
 pub(super) async fn read_intercompany_transactions(
@@ -345,39 +370,18 @@ pub(super) async fn read_intercompany_rules(
 
 pub(super) async fn read_depreciation_lines(
     client: &StdbClient,
-    organization_id: u64,
+    accounting_company_id: Option<u64>,
     fa: Option<&FieldAccessContext>,
 ) -> Result<Vec<Value>, ApiError> {
     // Two-level scoping: company -> asset -> depreciation_line. SpacetimeDB SQL does
     // not support `IN (...)`, so resolve both levels in Rust.
-    let ids = company_ids_for_organization(client, organization_id, fa).await?;
-    if ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let company_set: HashSet<u64> = ids.iter().copied().collect();
+    let company_id = required_accounting_company_id(accounting_company_id)?;
 
     let asset_rows = client
         .query_sql("SELECT id, company_id FROM account_asset")
         .await
         .map_err(ApiError::internal)?;
-    let company_in_set = |r: &Value| -> bool {
-        r.get("companyId")
-            .or_else(|| r.get("company_id"))
-            .and_then(|v| v.as_u64())
-            .is_some_and(|cid| company_set.contains(&cid))
-    };
-    let asset_set: HashSet<u64> = asset_rows
-        .iter()
-        .filter(|r| company_in_set(r))
-        .filter_map(|r| {
-            r.get("id").and_then(|v| v.as_u64()).or_else(|| {
-                r.get("id")
-                    .and_then(|x| x.as_str())
-                    .and_then(|s| s.parse().ok())
-            })
-        })
-        .filter(|id| *id > 0)
-        .collect();
+    let asset_set = asset_ids_for_company(&asset_rows, company_id);
     if asset_set.is_empty() {
         return Ok(vec![]);
     }
@@ -388,37 +392,23 @@ pub(super) async fn read_depreciation_lines(
         col.join(", ")
     );
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    rows.retain(|r| {
-        r.get("assetId")
-            .or_else(|| r.get("asset_id"))
-            .and_then(|v| v.as_u64())
-            .is_some_and(|id| asset_set.contains(&id))
-    });
-    return Ok(rows);
+    filter_depreciation_line_rows(&asset_set, &mut rows);
+    Ok(rows)
 }
 
 pub(super) async fn read_account_assets(
     client: &StdbClient,
-    organization_id: u64,
+    accounting_company_id: Option<u64>,
     fa: Option<&FieldAccessContext>,
 ) -> Result<Vec<Value>, ApiError> {
     // `account_asset` has no `organization_id`; SpacetimeDB SQL does not support
     // `IN (...)`. Fetch all rows and filter by `company_id` in Rust.
-    let ids = company_ids_for_organization(client, organization_id, fa).await?;
-    if ids.is_empty() {
-        return Ok(vec![]);
-    }
-    let company_set: HashSet<u64> = ids.iter().copied().collect();
+    let company_id = required_accounting_company_id(accounting_company_id)?;
     let col = resolve_http_sql_columns("account-assets", fa).map_err(ApiError::Internal)?;
     let sql = format!("SELECT {} FROM account_asset", col.join(", "));
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    rows.retain(|r| {
-        r.get("companyId")
-            .or_else(|| r.get("company_id"))
-            .and_then(|v| v.as_u64())
-            .is_some_and(|cid| company_set.contains(&cid))
-    });
-    return Ok(rows);
+    filter_account_asset_rows(company_id, &mut rows);
+    Ok(rows)
 }
 
 pub(super) async fn read_account_payment_term_lines(
@@ -1074,6 +1064,55 @@ mod tests {
             assert!(matches!(
                 require_accounting_child_read(resource, None),
                 Err(ApiError::Forbidden(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn account_assets_and_depreciation_lines_filter_to_selected_company() {
+        let mut assets = vec![
+            json!({"id": 10, "companyId": 1}),
+            json!({"id": 11, "company_id": "1"}),
+            json!({"id": 12, "companyId": 2}),
+            json!({"id": 13}),
+        ];
+        let asset_ids = asset_ids_for_company(&assets, 1);
+        assert_eq!(asset_ids, HashSet::from([10, 11]));
+
+        filter_account_asset_rows(1, &mut assets);
+        assert_eq!(
+            assets.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
+
+        let mut lines = vec![
+            json!({"id": 100, "assetId": 10}),
+            json!({"id": 101, "asset_id": "11"}),
+            json!({"id": 102, "assetId": 12}),
+            json!({"id": 103, "assetId": 999}),
+        ];
+        filter_depreciation_line_rows(&asset_ids, &mut lines);
+        assert_eq!(
+            lines.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            vec![100, 101]
+        );
+    }
+
+    #[tokio::test]
+    async fn fiscal_years_and_assets_reject_unresolved_company_scope() {
+        let client = StdbClient::new("invalid-url".into(), "test".into(), String::new());
+        for company_id in [None, Some(0)] {
+            assert!(matches!(
+                read_fiscal_years(&client, "fiscal-years", company_id, None).await,
+                Err(ApiError::Internal(message)) if message == "accounting company scope not resolved"
+            ));
+            assert!(matches!(
+                read_account_assets(&client, company_id, None).await,
+                Err(ApiError::Internal(message)) if message == "accounting company scope not resolved"
+            ));
+            assert!(matches!(
+                read_depreciation_lines(&client, company_id, None).await,
+                Err(ApiError::Internal(message)) if message == "accounting company scope not resolved"
             ));
         }
     }

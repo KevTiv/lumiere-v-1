@@ -162,7 +162,13 @@ async fn read_resource_query_for_company(
         None
     };
     let map_company_id = match (resource, requested_company_id) {
-        ("fleet-vehicles" | "pos-terminals", Some(company_id)) => Some(
+        (
+            "fleet-vehicles"
+            | "fleet-service-records"
+            | "fleet-inspections"
+            | "pos-terminals",
+            Some(company_id),
+        ) => Some(
             resolve_membership_company_id(
                 client,
                 organization_id,
@@ -416,10 +422,10 @@ async fn read_resource_query_for_company(
             return accounting::read_account_payment_term_lines(client, organization_id, fa).await;
         }
         "account-assets" | "fixed-assets" => {
-            return accounting::read_account_assets(client, organization_id, fa).await;
+            return accounting::read_account_assets(client, accounting_company_id, fa).await;
         }
         "depreciation-lines" => {
-            return accounting::read_depreciation_lines(client, organization_id, fa).await;
+            return accounting::read_depreciation_lines(client, accounting_company_id, fa).await;
         }
         "intercompany-rules" => {
             return accounting::read_intercompany_rules(client, organization_id, fa).await;
@@ -428,10 +434,26 @@ async fn read_resource_query_for_company(
             return accounting::read_intercompany_transactions(client, organization_id, fa).await;
         }
         "pos-configs" => {
-            return inventory::read_pos_configs(client, organization_id, fa).await;
+            let pos_company_id = resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                "Cannot query another company's POS data",
+            )
+            .await?;
+            return inventory::read_pos_configs(client, pos_company_id, fa).await;
         }
         "pos-sessions" => {
-            return inventory::read_pos_sessions(client, organization_id, fa).await;
+            let pos_company_id = resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                "Cannot query another company's POS data",
+            )
+            .await?;
+            return inventory::read_pos_sessions(client, pos_company_id, fa).await;
         }
         "ai-insights" => {
             return ai::read_ai_insights(client, organization_id, fa).await;
@@ -458,7 +480,8 @@ async fn read_resource_query_for_company(
                 .await;
         }
         "fiscal-years" | "account-periods" => {
-            return accounting::read_fiscal_years(client, resource, organization_id, fa).await;
+            return accounting::read_fiscal_years(client, resource, accounting_company_id, fa)
+                .await;
         }
         "import-jobs" => {
             return imports::read_import_jobs(client, organization_id).await;

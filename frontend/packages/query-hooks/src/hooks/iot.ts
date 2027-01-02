@@ -15,6 +15,7 @@ import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch, fetchQueryList, rqBigIntKey } from '../http';
+import { companyScopedListQueryOptions, useActiveCompanyScope } from '../company-query';
 import { toCreateActionParams } from '@lumiere/erp-shared/iot-create-params';
 import { stdbParamsToJson } from '@lumiere/erp-shared/stdb-params-json';
 import { i18n } from '@lumiere/i18n';
@@ -42,91 +43,74 @@ import {
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
-export function useIotDevices(organizationId: bigint, initialData?: IoTDevice[]) {
+export function useIotDevices(organizationId: bigint, _initialData?: IoTDevice[]) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTDevice[]>({
-    queryKey: ['iot-devices', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/iot-devices', 'Failed to fetch IoT devices'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-devices', organizationId, 'Failed to fetch IoT devices', companyId),
+    enabled,
   });
 }
 
-export function useIotHubs(organizationId: bigint, initialData?: IoTHub[]) {
+export function useIotHubs(organizationId: bigint, _initialData?: IoTHub[]) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTHub[]>({
-    queryKey: ['iot-hubs', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/iot-hubs', 'Failed to fetch IoT hubs'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-hubs', organizationId, 'Failed to fetch IoT hubs', companyId),
+    enabled,
   });
 }
 
 export function useIotPairingTokens(
   organizationId: bigint,
-  initialData?: IoTPairingToken[],
+  _initialData?: IoTPairingToken[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTPairingToken[]>({
-    queryKey: ['iot-pairing-tokens', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/iot-pairing-tokens',
-        'Failed to fetch IoT pairing tokens',
-      ),
-    staleTime: 15_000,
-    initialData,
+    ...companyScopedListQueryOptions(
+      'iot-pairing-tokens',
+      organizationId,
+      'Failed to fetch IoT pairing tokens',
+      companyId,
+      { staleTime: 15_000 },
+    ),
+    enabled,
   });
 }
 
-export function useIotAlerts(organizationId: bigint, initialData?: IoTAlert[]) {
+export function useIotAlerts(organizationId: bigint, _initialData?: IoTAlert[]) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTAlert[]>({
-    queryKey: ['iot-alerts', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/iot-alerts', 'Failed to fetch IoT alerts'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-alerts', organizationId, 'Failed to fetch IoT alerts', companyId),
+    enabled,
   });
 }
 
-export function useIotActions(organizationId: bigint, initialData?: IoTAction[]) {
+export function useIotActions(organizationId: bigint, _initialData?: IoTAction[]) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTAction[]>({
-    queryKey: ['iot-actions', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/iot-actions', 'Failed to fetch IoT actions'),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-actions', organizationId, 'Failed to fetch IoT actions', companyId),
+    enabled,
   });
 }
 
 export function useIotTelemetry(
   organizationId: bigint,
-  initialData?: IoTTelemetry[],
+  _initialData?: IoTTelemetry[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTTelemetry[]>({
-    queryKey: ['iot-telemetry', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/iot-telemetry',
-        'Failed to fetch IoT telemetry',
-      ),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-telemetry', organizationId, 'Failed to fetch IoT telemetry', companyId),
+    enabled,
   });
 }
 
 export function useIotThresholds(
   organizationId: bigint,
-  initialData?: IoTThreshold[],
+  _initialData?: IoTThreshold[],
 ) {
+  const { companyId, enabled } = useActiveCompanyScope(organizationId);
   return useQuery<IoTThreshold[]>({
-    queryKey: ['iot-thresholds', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/iot-thresholds',
-        'Failed to fetch IoT thresholds',
-      ),
-    staleTime: 30_000,
-    initialData,
+    ...companyScopedListQueryOptions('iot-thresholds', organizationId, 'Failed to fetch IoT thresholds', companyId),
+    enabled,
   });
 }
 
