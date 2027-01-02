@@ -138,16 +138,27 @@ export function ImportJobStatusPanel({
             <ProcessStep
               icon={<FileSpreadsheet />}
               iconTone="category-1"
-              title={t("common.importAssistant.jobTotal")}
-              detail={String(totalRows)}
+              title={
+                <>
+                  <span className="font-normal text-muted-foreground">
+                    {t("common.importAssistant.jobTotal")}:
+                  </span>{" "}
+                  <span className="tabular-nums">{totalRows}</span>
+                </>
+              }
               status="done"
-              statusLabel={String(totalRows)}
             />
             <ProcessStep
               icon={<CheckCircle2 />}
               iconTone={importedRows > 0 ? "success" : "neutral"}
-              title={t("common.importAssistant.jobImported")}
-              detail={String(importedRows)}
+              title={
+                <>
+                  <span className="font-normal text-muted-foreground">
+                    {t("common.importAssistant.jobImported")}:
+                  </span>{" "}
+                  <span className="tabular-nums">{importedRows}</span>
+                </>
+              }
               status={
                 status === "pending"
                   ? "running"
@@ -155,16 +166,20 @@ export function ImportJobStatusPanel({
                     ? "done"
                     : "idle"
               }
-              statusLabel={String(importedRows)}
             />
             <ProcessStep
               icon={errorRows > 0 ? <AlertCircle /> : <CheckCircle2 />}
               iconTone={errorRows > 0 ? "destructive" : "success"}
-              title={t("common.importAssistant.jobErrors")}
-              detail={String(errorRows)}
+              title={
+                <>
+                  <span className="font-normal text-muted-foreground">
+                    {t("common.importAssistant.jobErrors")}:
+                  </span>{" "}
+                  <span className="tabular-nums">{errorRows}</span>
+                </>
+              }
               status={errorRows > 0 ? "failed" : "done"}
-              statusLabel={String(errorRows)}
-              defaultOpen={jobErrors.length > 0 || Boolean(onLoadMoreErrors)}
+              collapsible={false}
             >
               {jobErrors.length > 0 || onLoadMoreErrors ? (
                 <div className="space-y-2.5">
