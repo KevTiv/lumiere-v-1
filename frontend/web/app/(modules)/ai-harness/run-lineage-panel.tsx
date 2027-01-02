@@ -27,7 +27,7 @@ export function RunLineagePanel({
   const { t } = useTranslation()
   const activityId = useId()
   const [open, setOpen] = useState(false)
-  const [displayMode, setDisplayMode] = useState<"tree" | "graph">("tree")
+  const [displayMode, setDisplayMode] = useState<"graph" | "tree">("graph")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const items = recordedRunLineage(data)
   if (!items.length) return null
@@ -84,19 +84,19 @@ export function RunLineagePanel({
             <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs" role="group" aria-label={title}>
               <button
                 type="button"
-                aria-pressed={displayMode === "tree"}
-                onClick={() => setDisplayMode("tree")}
-                className={`min-h-6 rounded-sm px-2.5 py-0.5 font-medium transition-colors ${displayMode === "tree" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                Tree
-              </button>
-              <button
-                type="button"
                 aria-pressed={displayMode === "graph"}
                 onClick={() => setDisplayMode("graph")}
                 className={`min-h-6 rounded-sm px-2.5 py-0.5 font-medium transition-colors ${displayMode === "graph" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Graph
+              </button>
+              <button
+                type="button"
+                aria-pressed={displayMode === "tree"}
+                onClick={() => setDisplayMode("tree")}
+                className={`min-h-6 rounded-sm px-2.5 py-0.5 font-medium transition-colors ${displayMode === "tree" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                Tree
               </button>
             </div>
           </div>
