@@ -1081,7 +1081,10 @@ mod tests {
 
         filter_account_asset_rows(1, &mut assets);
         assert_eq!(
-            assets.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            assets
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
             vec![10, 11]
         );
 
@@ -1093,7 +1096,10 @@ mod tests {
         ];
         filter_depreciation_line_rows(&asset_ids, &mut lines);
         assert_eq!(
-            lines.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            lines
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
             vec![100, 101]
         );
     }

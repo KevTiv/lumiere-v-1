@@ -163,10 +163,7 @@ async fn read_resource_query_for_company(
     };
     let map_company_id = match (resource, requested_company_id) {
         (
-            "fleet-vehicles"
-            | "fleet-service-records"
-            | "fleet-inspections"
-            | "pos-terminals",
+            "fleet-vehicles" | "fleet-service-records" | "fleet-inspections" | "pos-terminals",
             Some(company_id),
         ) => Some(
             resolve_membership_company_id(

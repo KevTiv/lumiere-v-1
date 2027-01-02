@@ -287,7 +287,10 @@ mod tests {
 
         filter_pos_config_rows(10, &mut configs);
         assert_eq!(
-            configs.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            configs
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
             vec![1, 2]
         );
 
@@ -299,7 +302,10 @@ mod tests {
         ];
         filter_pos_session_rows(&config_ids, &mut sessions);
         assert_eq!(
-            sessions.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(),
+            sessions
+                .iter()
+                .map(|r| r["id"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
             vec![100, 101]
         );
     }
