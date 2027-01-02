@@ -138,7 +138,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
               title={`Order #${String(progress.orderId)}`}
               summary={
                 stage === "settled"
-                  ? "Reconciled · Invoice balance 0"
+                  ? "4 of 4 stages linked"
                   : stage === "approval"
                     ? `Waiting for ${progress.paymentId ? "payment" : "Sales"} approval`
                     : `${1 + (progress.pickingIds.length ? 1 : 0) + (progress.invoiceIds.length ? 1 : 0) + (progress.paymentIds.length ? 1 : 0)} of 4 stages linked`
