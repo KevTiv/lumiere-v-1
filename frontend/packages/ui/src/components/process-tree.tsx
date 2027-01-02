@@ -589,7 +589,7 @@ export function ProcessStep({
           id={drawerId}
           data-slot="process-step-drawer"
           className={cn(
-            "ms-2 mt-1.5 mb-2 rounded-(--panel-radius) border border-border bg-muted/30 p-3 text-xs space-y-2.5",
+            "ms-2 mt-1.5 mb-2 overflow-x-auto rounded-(--panel-radius) border border-border bg-muted/30 p-3 text-xs space-y-2.5",
             drawerClassName,
           )}
         >

@@ -373,10 +373,10 @@
 }
 
 .ui-process-tree-item:first-child::after {
-  top: -0.3125rem;
-  height: calc(var(--process-elbow-h) + 0.3125rem);
+  top: -0.1875rem;
+  height: calc(var(--process-elbow-h) + 0.1875rem);
 }
 
 .ui-process-tree-item:first-child:not(:last-child)::before {
-  top: -0.3125rem;
+  top: -0.1875rem;
 }
