@@ -17,6 +17,8 @@ export { Toaster as SonnerToaster } from "./components/sonner";
 export * from "./components/contextual-help";
 export * from "./components/workflow-progress-bar";
 export * from "./components/document-chain";
+export * from "./components/process-tree";
+export * from "./components/process-timeline";
 export * from "./reports/report-context-bar";
 export * from "./hooks/use-mobile";
 export * from "./lib/utils";
